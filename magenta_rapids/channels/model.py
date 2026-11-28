@@ -1,9 +1,15 @@
-"""Notes and sections of a channel's loop."""
+"""Events, notes and sections of a channel's loop.
+
+The unit in the loop is an Event: an onset (tick) plus one or more Notes, each
+placed relative to the onset. A single note is an event with one note at
+offset 0; a chord is several notes at offset 0; a phrase spreads its notes over
+several offsets. Section membership is decided by the event's onset.
+"""
 
 import math
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any, Mapping
+from typing import Any, Mapping, Tuple
 
 
 def _is_int(value: Any) -> bool:
@@ -12,47 +18,98 @@ def _is_int(value: Any) -> bool:
 
 @dataclass(frozen=True)
 class Note:
-    """A note in a channel's loop. tick is a position in [0, loop_ticks)."""
+    """A note inside an event, sounding at event.tick + offset_ticks."""
 
-    tick: int
+    offset_ticks: int
     duration_ticks: int
     midi: int
     velocity: float
-    origin: str = "loop"
 
     def is_valid(self) -> bool:
-        """Integer tick, duration (>= 1) and MIDI (0-127); finite velocity in [0, 1].
+        """Integer offset (>= 0), duration (>= 1) and MIDI (0-127); finite velocity in [0, 1].
 
         Type-strict (bools are not numbers here), because notes go to the wire as-is.
         """
-        if not all(_is_int(v) for v in (self.tick, self.duration_ticks, self.midi)):
+        if not all(_is_int(v) for v in (self.offset_ticks, self.duration_ticks, self.midi)):
             return False
         velocity = self.velocity
         if isinstance(velocity, bool) or not isinstance(velocity, (int, float)):
             return False
         return (
-            0 <= self.midi <= 127
+            self.offset_ticks >= 0
+            and self.duration_ticks >= 1
+            and 0 <= self.midi <= 127
             and math.isfinite(velocity)
             and 0.0 <= velocity <= 1.0
-            and self.duration_ticks >= 1
         )
 
     def to_dict(self) -> dict:
         return {
-            "tick": self.tick,
+            "offset_ticks": self.offset_ticks,
             "duration_ticks": self.duration_ticks,
             "midi": self.midi,
             "velocity": self.velocity,
-            "origin": self.origin,
         }
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "Note":
         return cls(
-            tick=int(data["tick"]),
+            offset_ticks=int(data.get("offset_ticks", 0)),
             duration_ticks=int(data["duration_ticks"]),
             midi=int(data["midi"]),
             velocity=float(data["velocity"]),
+        )
+
+
+@dataclass(frozen=True)
+class Event:
+    """One or more notes with a shared onset `tick` in [0, loop_ticks)."""
+
+    tick: int
+    notes: Tuple[Note, ...]
+    origin: str = "loop"
+
+    @classmethod
+    def single(
+        cls, tick: int, duration_ticks: int, midi: int, velocity: float, origin: str = "loop"
+    ) -> "Event":
+        """An event holding one note at offset 0."""
+        return cls(tick, (Note(0, duration_ticks, midi, velocity),), origin)
+
+    def is_valid(self) -> bool:
+        """Integer onset, a non-empty tuple of valid Notes, and a string origin."""
+        return (
+            _is_int(self.tick)
+            and isinstance(self.origin, str)
+            and isinstance(self.notes, tuple)
+            and len(self.notes) > 0
+            and all(isinstance(n, Note) and n.is_valid() for n in self.notes)
+        )
+
+    @property
+    def span_ticks(self) -> int:
+        """How long the event lasts from its onset to the end of its last note."""
+        return max(n.offset_ticks + n.duration_ticks for n in self.notes)
+
+    def key(self) -> Tuple[int, Tuple[Tuple[int, int, int], ...]]:
+        """Identity for dedupe and ordering: onset plus the notes, ignoring order and velocity."""
+        return (
+            self.tick,
+            tuple(sorted((n.offset_ticks, n.midi, n.duration_ticks) for n in self.notes)),
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "tick": self.tick,
+            "origin": self.origin,
+            "notes": [n.to_dict() for n in self.notes],
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "Event":
+        return cls(
+            tick=int(data["tick"]),
+            notes=tuple(Note.from_dict(n) for n in data["notes"]),
             origin=str(data.get("origin", "loop")),
         )
 

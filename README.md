@@ -11,9 +11,9 @@ Part of the [magenta-rapids](https://github.com/aarongrisez/magenta-rapids) mono
 ## Install
 
 ```bash
-pip install "magentarapidscore @ git+https://github.com/aarongrisez/MagentaRapidsCore@v0.3.0"
+pip install "magentarapidscore @ git+https://github.com/aarongrisez/MagentaRapidsCore@v0.4.0"
 # MIDI port playback (compiles python-rtmidi, which needs a C++ toolchain; on Linux also ALSA headers):
-pip install "magentarapidscore[playback] @ git+https://github.com/aarongrisez/MagentaRapidsCore@v0.3.0"
+pip install "magentarapidscore[playback] @ git+https://github.com/aarongrisez/MagentaRapidsCore@v0.4.0"
 ```
 
 ## Library usage
@@ -33,7 +33,7 @@ asyncio.run(env.mutate(1))       # writes /data/env/processed/<sha1>.mid
 
 ## Channels
 
-`magenta_rapids.channels` models a channel's **temporal structure**: a loop with named, addressable sections. Each section has a rule that decides what notes heard in it become on the next pass.
+`magenta_rapids.channels` models a channel's **temporal structure**: a loop of **events** with named, addressable sections. Each section has a rule that decides what events starting in it become on the next pass.
 
 ### Channel files
 
@@ -52,12 +52,19 @@ limits:
 ```
 
 ```python
-from magenta_rapids.channels import load_channel_file, next_pass, Note
+from magenta_rapids.channels import Event, Note, load_channel_file, next_pass
 
 channel = load_channel_file("main.yaml")
-result = next_pass(channel, [Note(tick=0, duration_ticks=480, midi=60, velocity=0.8)], pass_no=0)
-result.notes, result.overflow, result.invalid
+c_major = Event(tick=0, notes=(Note(0, 480, 60, 0.8), Note(0, 480, 64, 0.8), Note(0, 480, 67, 0.8)))
+melody = Event(tick=1920, notes=(Note(0, 240, 72, 0.7), Note(240, 240, 74, 0.7)))
+result = next_pass(channel, [c_major, melody, Event.single(3840, 480, 60, 0.8)], pass_no=0)
+result.events, result.overflow, result.invalid, result.errors
 ```
+
+**Events:**
+- The loop holds **events**: an onset `tick` plus one or more `Note`s.
+- Each note is placed `offset_ticks` after the onset and has its own `duration_ticks`, `midi` and `velocity`. A single note is an event with one note at offset 0, a chord is several notes at offset 0, and a phrase spreads its notes over several offsets.
+- An event's notes may run past the loop point. They sound at `(tick + offset_ticks) mod loop length`.
 
 **Time:**
 - Positions are `"bar:beat"` or `"bar:beat:tick"`, 1-based, at 480 ticks per quarter note. A beat is one unit of the meter's denominator, so an eighth note in 6/8.
@@ -69,26 +76,28 @@ result.notes, result.overflow, result.invalid
 - Sections may overlap arbitrarily; a moment can belong to many sections.
 - `end` before `start` wraps past the loop point, and `start == end` is the whole loop.
 - Section names are the address: they're unique, non-empty strings, and duplicate keys in the YAML are an error. Quote names YAML would read as something else, such as `on`, `yes`, `1` or `1.10`.
+- **An event's onset decides membership.** Only the sections containing `event.tick` apply their rules to it, and the whole event travels as one unit, even when its notes run into other sections.
 
 **`next_pass`:**
-- **Fan-out:** every section containing a note applies its rule, and all outputs are kept. An output may land anywhere (its tick is taken modulo the loop length). On the following pass it is governed by the sections at its new position.
-- **Notes in no section** are let go, so an empty channel stays empty.
-- **Duplicates:** identical outputs (same tick, midi and duration) merge, keeping the highest velocity.
-- **Cap:** at most `max_notes_per_pass` notes are kept (the earliest), and the rest are reported as `overflow`.
-- **Invalid outputs** are dropped and counted as `invalid`. That covers anything that isn't a `Note`, non-integer tick/duration/midi, midi outside 0–127, a non-finite velocity or one outside 0–1, and zero duration.
+- **Fan-out:** every section containing an event's onset applies its rule, and all outputs are kept. An output event may land anywhere (its tick is taken modulo the loop length). On the following pass it is governed by the sections at its new onset.
+- **Events whose onset is in no section** are let go, so an empty channel stays empty.
+- **Duplicates:** identical outputs merge, meaning the same onset and the same notes in any order, ignoring velocity. The version with the highest velocity is kept.
+- **Cap:** `max_notes_per_pass` counts **notes** across events. Events are kept in order (earliest first) while their notes fit; any that don't fit are dropped whole, never truncated, and counted as `overflow`.
+- **Invalid outputs** are dropped and counted as `invalid`. That covers anything that isn't an `Event`, an empty event, `notes` not given as a tuple, a negative offset, non-integer tick/offset/duration/midi, midi outside 0–127, a non-finite velocity or one outside 0–1, and zero duration.
 - **A rule that raises** is counted in `errors` and logged, and the other sections still apply. `next_pass` never raises because of a rule.
 
 ### Rules
 
-The built-in rules are `identity` (repeat) and `drop` (let go). Add your own:
+The built-in rules are `identity` (repeat) and `drop` (let go). A rule receives a whole event and returns zero or more events: it can move, transpose or reshape an event, split it, or drop it.
 
 ```python
-from magenta_rapids.channels import Note, register_rule
+from magenta_rapids.channels import Event, Note, register_rule
 
 @register_rule("octave_up")
-def octave_up(note, section, pass_no, rng):
+def octave_up(event, section, pass_no, rng):
     # section.params holds the section's optional `params:` mapping; rng is seeded per pass
-    return [Note(note.tick, note.duration_ticks, note.midi + 12, note.velocity, note.origin)]
+    notes = tuple(Note(n.offset_ticks, n.duration_ticks, min(n.midi + 12, 127), n.velocity) for n in event.notes)
+    return [Event(event.tick, notes, event.origin)]
 ```
 
 ## CLI
