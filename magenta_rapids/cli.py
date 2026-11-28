@@ -63,12 +63,18 @@ def mutate(environment_path, number_steps):
 @click.option("-f", "--file", help="MIDI file to play", required=True)
 def play(file):
     """
-    Mutate MIDI currently stored in Magenta Rapids format in a given environment
+    Play a MIDI file to the default MIDI output port
     """
     click.echo("Playing ", nl=False)
     click.secho(file, fg="green", bold=True)
-    # pylint: disable=no-member
-    port = mido.open_output()
+    try:
+        # pylint: disable=no-member
+        port = mido.open_output()
+    except ImportError as exc:
+        raise click.ClickException(
+            "Playback needs MIDI output support. Install it with: "
+            "pip install 'magentarapidscore[playback]'"
+        ) from exc
     loaded_file = mido.MidiFile(file)
     for msg in loaded_file.play():
         port.send(msg)
