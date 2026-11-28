@@ -5,7 +5,10 @@ on initialization, and the environment will call the appropriate methods
 on the backend and mutator when necessary.
 """
 
+import logging
 import typing as t
+
+logger = logging.getLogger(__name__)
 
 
 class Environment:
@@ -22,9 +25,14 @@ class Environment:
         return self._backend.store(file_object, extension)
 
     async def mutate(self, number_steps):
+        """Mutate every stored file. A file that cannot be mutated is logged
+        and skipped so it does not block the rest."""
         mutated = {}
         gen = self._backend.retrieve_all()
         async for (file, filename) in gen:
-            mutated[filename] = self._mutator.mutate(file, number_steps)
+            try:
+                mutated[filename] = self._mutator.mutate(file, number_steps)
+            except Exception:  # pylint: disable=broad-exception-caught
+                logger.exception("Skipping %s: could not be mutated", filename)
         for filename, file in mutated.items():
             self._backend.save(file, filename)

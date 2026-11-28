@@ -31,14 +31,13 @@ class SimpleMutator(AbstractMutator):
             note_off_delay = 50
         else:
             note_off_delay = 0
+        # MIDI note 0 is valid; treat it as 1 so the formula stays finite
+        note = max(message.note, 1)
         return message.copy(
             time=int(
                 message.time
                 + note_off_delay
-                + (
-                    (60 / message.note**2)
-                    * (message.time**1.1 + message.note**1.9)
-                )
+                + ((60 / note**2) * (message.time**1.1 + note**1.9))
             )
         )
 
