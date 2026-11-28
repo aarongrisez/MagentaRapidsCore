@@ -1,17 +1,17 @@
 """Transformation rules, registered by name and referenced from channel specs.
 
-A rule receives a note that occurred in a section on pass n and returns the
-notes it produces for pass n+1. Returned notes may be placed anywhere in the
+A rule receives an event whose onset is in a section on pass n and returns the
+events it produces for pass n+1. Returned events may be placed anywhere in the
 loop; the engine reduces their ticks modulo the loop length.
 """
 
 import random
 from typing import Callable, Dict, List
 
-from .model import Note, Section
+from .model import Event, Section
 from .time import ChannelSpecError
 
-Rule = Callable[[Note, Section, int, random.Random], List[Note]]
+Rule = Callable[[Event, Section, int, random.Random], List[Event]]
 
 _REGISTRY: Dict[str, Rule] = {}
 
@@ -43,12 +43,12 @@ def rule_names() -> List[str]:
 
 # pylint: disable=unused-argument
 @register_rule("identity")
-def identity(note: Note, section: Section, pass_no: int, rng: random.Random) -> List[Note]:
-    """Repeat the note unchanged on the next pass."""
-    return [note]
+def identity(event: Event, section: Section, pass_no: int, rng: random.Random) -> List[Event]:
+    """Repeat the event unchanged on the next pass."""
+    return [event]
 
 
 @register_rule("drop")
-def drop(note: Note, section: Section, pass_no: int, rng: random.Random) -> List[Note]:
-    """Let the note go: nothing on the next pass."""
+def drop(event: Event, section: Section, pass_no: int, rng: random.Random) -> List[Event]:
+    """Let the event go: nothing on the next pass."""
     return []

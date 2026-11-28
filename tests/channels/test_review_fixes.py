@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from magenta_rapids.channels import ChannelSpecError, Note, load_channel, load_channel_file, next_pass, register_rule
+from magenta_rapids.channels import ChannelSpecError, Event, Note, load_channel, load_channel_file, next_pass, register_rule
 from magenta_rapids.channels import rules as rules_module
 
 BASE = {"slug": "t", "title": "T", "tempo": 120, "meter": "4/4", "length": 16}
@@ -24,47 +24,52 @@ def restore_registry():
 
 def run_rule(output):
     @register_rule("_out")
-    def out(note, section, pass_no, rng):
+    def out(event, section, pass_no, rng):
         return output
 
     ch = load_channel({**BASE, "sections": {"a": {**WHOLE, "rule": "_out"}}})
-    return next_pass(ch, [Note(0, 480, 60, 1.0)], 0)
+    return next_pass(ch, [Event.single(0, 480, 60, 1.0)], 0)
 
 
 # Important 1: wrongly typed rule outputs never crash and never leak to the wire
 @pytest.mark.parametrize(
     "bad",
     [
-        Note(0, 480, 60, None),
-        Note(0, 480, "60", 0.5),
-        Note(5.5, 480, 60, 0.5),
-        Note(0, 1.5, 60, 0.5),
-        Note(0, 480, 60.5, 0.5),
-        Note(0, 480, True, 0.5),
-        Note(0, 480, 60, float("inf")),
-        {"tick": 0, "duration_ticks": 480, "midi": 60, "velocity": 1.0},
+        Event(0, (Note(0, 480, 60, None),)),
+        Event(0, (Note(0, 480, "60", 0.5),)),
+        Event(5.5, (Note(0, 480, 60, 0.5),)),
+        Event(0, (Note(0, 1.5, 60, 0.5),)),
+        Event(0, (Note(0, 480, 60.5, 0.5),)),
+        Event(0, (Note(0, 480, True, 0.5),)),
+        Event(0, (Note(0, 480, 60, float("inf")),)),
+        Event(0, (Note(-1, 480, 60, 0.5),)),
+        Event(0, ()),
+        Event(0, [Note(0, 480, 60, 0.5)]),
+        Event(0, ("not a note",)),
+        Note(0, 480, 60, 1.0),
+        {"tick": 0, "notes": [{"offset_ticks": 0, "duration_ticks": 480, "midi": 60, "velocity": 1.0}]},
     ],
 )
 def test_wrongly_typed_output_counted_invalid(bad):
     result = run_rule([bad])
-    assert (result.notes, result.invalid) == ((), 1)
+    assert (result.events, result.invalid) == ((), 1)
 
 
 def test_rule_returning_none_counts_invalid():
     result = run_rule(None)
-    assert (result.notes, result.invalid) == ((), 1)
+    assert (result.events, result.invalid) == ((), 1)
 
 
 # Review minor 10 (re-graded): a rule that raises must not silence the radio
 def test_rule_raising_counts_error_and_keeps_other_sections():
     @register_rule("_boom")
-    def boom(note, section, pass_no, rng):
+    def boom(event, section, pass_no, rng):
         raise RuntimeError("bug in rule")
 
     ch = load_channel({**BASE, "sections": {"a": {**WHOLE, "rule": "_boom"}, "b": {**WHOLE, "rule": "identity"}}})
-    result = next_pass(ch, [Note(0, 480, 60, 1.0)], 0)
+    result = next_pass(ch, [Event.single(0, 480, 60, 1.0)], 0)
     assert result.errors == 1
-    assert result.notes == (Note(0, 480, 60, 1.0),)
+    assert result.events == (Event.single(0, 480, 60, 1.0),)
 
 
 # Important 2: section names are unique, non-empty strings
