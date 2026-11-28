@@ -1,6 +1,6 @@
 [project]
 name = "magentarapidscore"
-version = "0.2.0"
+version = "0.3.0"
 description = "Core library for Magenta Rapids: MIDI storage backends, environments and mutators"
 authors = [{ name = "Aaron Grisez", email = "aaron@aarongrisez.com" }]
 readme = "README.md"
@@ -9,6 +9,7 @@ requires-python = ">=3.11"
 dependencies = [
     "click>=8.1.7",
     "mido>=1.3.3",
+    "pyyaml>=6.0.2",
 ]
 
 [project.optional-dependencies]
