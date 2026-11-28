@@ -6,6 +6,7 @@ offending field, e.g. "sections.verse.end: ...".
 
 import hashlib
 import json
+import math
 import os
 import re
 from dataclasses import dataclass
@@ -134,8 +135,8 @@ def load_channel(data: Mapping[str, Any]) -> Channel:
     if not isinstance(title, str) or not title.strip():
         raise _err("title", "expected a non-empty string")
     tempo = _number(data["tempo"], "tempo")
-    if tempo <= 0:
-        raise _err("tempo", "must be > 0")
+    if not math.isfinite(tempo) or tempo <= 0:
+        raise _err("tempo", f"must be a finite number > 0, got {tempo!r}")
     try:
         meter = parse_meter(data["meter"])
     except ChannelSpecError as exc:
@@ -147,6 +148,13 @@ def load_channel(data: Mapping[str, Any]) -> Channel:
     raw_sections = data.get("sections") or {}
     if not isinstance(raw_sections, Mapping):
         raise _err("sections", "expected a mapping of section name to section")
+    for name in raw_sections:
+        if not isinstance(name, str) or not name:
+            raise _err(
+                "sections",
+                f"section names must be non-empty strings, got {name!r}; "
+                "quote names YAML reads as other types (e.g. 'on', 'off', 'yes', '1', '1.10')",
+            )
     sections = tuple(
         _section(name, body, meter, length) for name, body in raw_sections.items()
     )
@@ -192,6 +200,18 @@ def load_channel_file(path: Union[str, "os.PathLike[str]"]) -> Channel:
     return load_channel(data)
 
 
+def _canonical(value: Any) -> Any:
+    """Make a value JSON-encodable in a process-independent order (sets are sorted)."""
+    if isinstance(value, Mapping):
+        return {str(k): _canonical(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_canonical(v) for v in value]
+    if isinstance(value, (set, frozenset)):
+        items = [_canonical(v) for v in value]
+        return sorted(items, key=lambda v: json.dumps(v, sort_keys=True, default=str))
+    return value
+
+
 def spec_hash(channel: Channel) -> str:
     """A stable hash of the channel's musical content (formatting doesn't matter)."""
     normalized = {
@@ -208,7 +228,7 @@ def spec_hash(channel: Channel) -> str:
                 "start_tick": s.start_tick,
                 "end_tick": s.end_tick,
                 "rule": s.rule,
-                "params": dict(s.params),
+                "params": _canonical(s.params),
             }
             for s in channel.sections
         ],

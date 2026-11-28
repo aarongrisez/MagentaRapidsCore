@@ -68,14 +68,15 @@ result.notes, result.overflow, result.invalid
 - A section is the half-open interval `[start, end)` on the loop's circle.
 - Sections may overlap arbitrarily; a moment can belong to many sections.
 - `end` before `start` wraps past the loop point, and `start == end` is the whole loop.
-- Section names are the address: they're unique, and duplicate keys in the YAML are an error.
+- Section names are the address: they're unique, non-empty strings, and duplicate keys in the YAML are an error. Quote names YAML would read as something else, such as `on`, `yes`, `1` or `1.10`.
 
 **`next_pass`:**
 - **Fan-out:** every section containing a note applies its rule, and all outputs are kept. An output may land anywhere (its tick is taken modulo the loop length). On the following pass it is governed by the sections at its new position.
 - **Notes in no section** are let go, so an empty channel stays empty.
 - **Duplicates:** identical outputs (same tick, midi and duration) merge, keeping the highest velocity.
 - **Cap:** at most `max_notes_per_pass` notes are kept (the earliest), and the rest are reported as `overflow`.
-- **Invalid outputs** (midi outside 0–127, velocity outside 0–1, or zero duration) are dropped and counted as `invalid`.
+- **Invalid outputs** are dropped and counted as `invalid`. That covers anything that isn't a `Note`, non-integer tick/duration/midi, midi outside 0–127, a non-finite velocity or one outside 0–1, and zero duration.
+- **A rule that raises** is counted in `errors` and logged, and the other sections still apply. `next_pass` never raises because of a rule.
 
 ### Rules
 

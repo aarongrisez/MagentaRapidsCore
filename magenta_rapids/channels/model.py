@@ -1,8 +1,13 @@
 """Notes and sections of a channel's loop."""
 
+import math
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Mapping
+
+
+def _is_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 @dataclass(frozen=True)
@@ -16,10 +21,19 @@ class Note:
     origin: str = "loop"
 
     def is_valid(self) -> bool:
-        """MIDI 0-127, velocity in [0, 1] (NaN is invalid), duration of at least 1 tick."""
+        """Integer tick, duration (>= 1) and MIDI (0-127); finite velocity in [0, 1].
+
+        Type-strict (bools are not numbers here), because notes go to the wire as-is.
+        """
+        if not all(_is_int(v) for v in (self.tick, self.duration_ticks, self.midi)):
+            return False
+        velocity = self.velocity
+        if isinstance(velocity, bool) or not isinstance(velocity, (int, float)):
+            return False
         return (
             0 <= self.midi <= 127
-            and 0.0 <= self.velocity <= 1.0
+            and math.isfinite(velocity)
+            and 0.0 <= velocity <= 1.0
             and self.duration_ticks >= 1
         )
 
