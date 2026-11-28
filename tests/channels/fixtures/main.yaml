@@ -1,0 +1,11 @@
+slug: main
+title: Main
+tempo: 96
+meter: 4/4
+length: 16            # bars
+sections:
+  verse:      { start: "1:1",  end: "9:1",  rule: identity }
+  bar5_hit:   { start: "5:1",  end: "5:2",  rule: identity }
+  turnaround: { start: "15:1", end: "3:1",  rule: drop }     # wraps past the loop point
+limits:
+  max_notes_per_pass: 512
