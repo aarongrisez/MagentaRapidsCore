@@ -1,9 +1,9 @@
-"""Tests for notes, sections and wrap-aware interval membership"""
+"""Tests for events, notes, sections and wrap-aware interval membership"""
 # pylint: disable=missing-function-docstring
 
 import pytest
 
-from magenta_rapids.channels import Note, Section, contains
+from magenta_rapids.channels import Event, Note, Section, contains
 
 L = 16 * 1920
 
@@ -46,14 +46,54 @@ def test_tick_reduced_modulo():
     assert contains(sec(0, 480), -L + 10, L)
 
 
-def test_note_round_trip():
-    n = Note(10, 480, 60, 0.5, "live:7")
-    assert Note.from_dict(n.to_dict()) == n
-    assert set(n.to_dict()) == {"tick", "duration_ticks", "midi", "velocity", "origin"}
+C, E, G = Note(0, 480, 60, 0.5), Note(0, 480, 64, 0.6), Note(0, 480, 67, 0.7)
 
 
-def test_note_default_origin():
-    assert Note.from_dict({"tick": 0, "duration_ticks": 1, "midi": 60, "velocity": 1}).origin == "loop"
+def test_event_round_trip():
+    ev = Event(10, (C, Note(240, 120, 72, 1.0)), "live:7")
+    assert Event.from_dict(ev.to_dict()) == ev
+    assert set(ev.to_dict()) == {"tick", "origin", "notes"}
+    assert set(ev.to_dict()["notes"][0]) == {"offset_ticks", "duration_ticks", "midi", "velocity"}
+
+
+def test_event_default_origin():
+    data = {"tick": 0, "notes": [{"offset_ticks": 0, "duration_ticks": 1, "midi": 60, "velocity": 1}]}
+    assert Event.from_dict(data).origin == "loop"
+
+
+def test_single_note_event():
+    ev = Event.single(100, 480, 60, 0.8, "live:1")
+    assert ev == Event(100, (Note(0, 480, 60, 0.8),), "live:1")
+
+
+def test_span_ticks():
+    assert Event(0, (C, Note(960, 480, 72, 1.0))).span_ticks == 1440
+
+
+def test_key_ignores_note_order_and_velocity():
+    louder = Event(5, (Note(0, 480, 67, 1.0), C, E))
+    assert Event(5, (C, E, G)).key() == louder.key()
+    assert Event(6, (C, E, G)).key() != louder.key()
+
+
+@pytest.mark.parametrize(
+    "ev,ok",
+    [
+        (Event(0, (C,)), True),
+        (Event(0, (C, E, G)), True),
+        (Event(0, ()), False),
+        (Event(0, (Note(-1, 480, 60, 1.0),)), False),
+        (Event(0, [C]), False),
+        (Event(0, ("not a note",)), False),
+        (Event(0, (Note(0, 480, True, 1.0),)), False),
+        (Event(0, (Note(0, 480, 60, float("nan")),)), False),
+        (Event(0.5, (C,)), False),
+        (Event(True, (C,)), False),
+        (Event(0, (C,), None), False),
+    ],
+)
+def test_event_validity(ev, ok):
+    assert ev.is_valid() is ok
 
 
 @pytest.mark.parametrize(
@@ -61,12 +101,14 @@ def test_note_default_origin():
     [
         (Note(0, 480, 60, 1.0), True),
         (Note(0, 480, 0, 0.0), True),
-        (Note(0, 480, 127, 1.0), True),
+        (Note(10, 480, 127, 1.0), True),
         (Note(0, 480, 128, 1.0), False),
         (Note(0, 480, 60, 1.01), False),
         (Note(0, 0, 60, 1.0), False),
         (Note(0, 480, -1, 0.5), False),
+        (Note(-5, 480, 60, 0.5), False),
         (Note(0, 480, 60, float("nan")), False),
+        (Note(0.5, 480, 60, 0.5), False),
     ],
 )
 def test_note_validity(n, ok):
