@@ -160,3 +160,8 @@ cython_debug/
 #.idea/
 
 .DS_Store
+# Structurizr Lite runtime artifacts
+docs/**/index/
+docs/index/
+docs/logs/
+structurizr.users
