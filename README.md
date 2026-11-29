@@ -127,6 +127,30 @@ def octave_up(event, section, pass_no, rng):
     return [Event(event.tick, notes, event.origin)]
 ```
 
+## Conductor proofs
+
+A conductor authenticates each request with a proof signed by its own Ed25519 key. Proofs are DPoP-style (RFC 9449), and the private key never leaves the conductor.
+
+```python
+from magenta_rapids.proofs import generate_key, public_key_b64, make_proof, verify_proof, peek_kid
+
+key = generate_key()                      # PEM; keep it on the conductor
+register_me = public_key_b64(key)         # 32 bytes, base64url: registered in the admin
+proof = make_proof(key, kid=conductor_id, method="PUT", url=url, body=body)  # header MR-Proof
+
+claims = verify_proof(proof, public_key=registered_key, method="PUT", path=request_path, body=body)
+```
+
+`verify_proof` checks:
+- the signature;
+- `typ` and `alg`;
+- the method;
+- the path, but not the scheme or host, since proxies rewrite those;
+- freshness, within ±60 s;
+- the body hash.
+
+The caller looks the key up by `peek_kid(proof)`, and must remember each `claims.jti` for `NONCE_TTL_SECONDS` and refuse a repeat.
+
 ## CLI
 
 ```bash
