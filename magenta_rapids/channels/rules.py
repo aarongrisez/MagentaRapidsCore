@@ -8,7 +8,7 @@ loop; the engine reduces their ticks modulo the loop length.
 import random
 from typing import Callable, Dict, List
 
-from .model import Event, Section
+from .model import Event, Note, Section
 from .time import ChannelSpecError
 
 Rule = Callable[[Event, Section, int, random.Random], List[Event]]
@@ -52,3 +52,27 @@ def identity(event: Event, section: Section, pass_no: int, rng: random.Random) -
 def drop(event: Event, section: Section, pass_no: int, rng: random.Random) -> List[Event]:
     """Let the event go: nothing on the next pass."""
     return []
+
+
+@register_rule("shift")
+def shift(event: Event, section: Section, pass_no: int, rng: random.Random) -> List[Event]:
+    """Push the event later by a random p% of its position in the loop, and lengthen
+    each of its notes by the same p%: later notes drift further.
+
+    p is drawn uniformly from [0, max_percent] (section param, default 10) once per
+    event, so a chord moves and stretches together. A note pushed past the loop's end
+    wraps to the start (the engine does that for every rule).
+    """
+    max_percent = section.params.get("max_percent", 10)
+    if (
+        isinstance(max_percent, bool)
+        or not isinstance(max_percent, (int, float))
+        or not 0 <= max_percent <= 1000
+    ):
+        raise ValueError(f"shift: max_percent must be a number in [0, 1000], not {max_percent!r}")
+    p = rng.uniform(0, max_percent) / 100
+    notes = tuple(
+        Note(n.offset_ticks, max(1, round(n.duration_ticks * (1 + p))), n.midi, n.velocity)
+        for n in event.notes
+    )
+    return [Event(event.tick + round(event.tick * p), notes, event.origin)]

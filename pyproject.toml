@@ -1,6 +1,6 @@
 [project]
 name = "magentarapidscore"
-version = "0.7.0"
+version = "0.8.0"
 description = "Core library for Magenta Rapids: MIDI storage backends, environments and mutators"
 authors = [{ name = "Aaron Grisez", email = "aaron@aarongrisez.com" }]
 readme = "README.md"

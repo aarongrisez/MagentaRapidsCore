@@ -115,7 +115,7 @@ A MIDI with no notes is fine: the channel starts silent.
 
 ### Rules
 
-The built-in rules are `identity` (repeat) and `drop` (let go). A rule receives a whole event and returns zero or more events: it can move, transpose or reshape an event, split it, or drop it.
+The built-in rules are `identity` (repeat), `drop` (let go) and `shift`: each pass it pushes an event later by a random p% of its position in the loop (p up to the section param `max_percent`, default 10) and lengthens its notes by the same p%, so later notes drift further and wrap past the loop point. A rule receives a whole event and returns zero or more events: it can move, transpose or reshape an event, split it, or drop it.
 
 ```python
 from magenta_rapids.channels import Event, Note, register_rule
