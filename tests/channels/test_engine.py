@@ -3,8 +3,10 @@
 
 import pytest
 
-from magenta_rapids.channels import Event, Note, PassResult, load_channel, next_pass, register_rule, sections_at
+from magenta_rapids.channels import Event, Note, PassResult, load_channel, register_rule, sections_at
 from magenta_rapids.channels import rules as rules_module
+
+from .music import next_pass
 
 BAR = 1920
 L = 16 * BAR
