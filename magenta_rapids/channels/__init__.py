@@ -3,11 +3,13 @@
 from .engine import PassResult, next_pass, sections_at
 from .model import Event, Note, Section, contains
 from .rules import Rule, get_rule, register_rule, rule_names
+from .seed import Seed, load_seed
 from .spec import (
     DEFAULT_MAX_NOTES_PER_PASS,
     Channel,
     load_channel,
     load_channel_file,
+    load_channel_yaml,
     spec_hash,
 )
 from .time import PPQ, ChannelSpecError, Meter, parse_meter, parse_position
@@ -20,6 +22,9 @@ __all__ = [
     "Channel",
     "load_channel",
     "load_channel_file",
+    "load_channel_yaml",
+    "Seed",
+    "load_seed",
     "spec_hash",
     "Rule",
     "get_rule",

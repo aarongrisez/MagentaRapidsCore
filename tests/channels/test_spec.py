@@ -6,7 +6,13 @@ import re
 
 import pytest
 
-from magenta_rapids.channels import ChannelSpecError, load_channel, load_channel_file, spec_hash
+from magenta_rapids.channels import (
+    ChannelSpecError,
+    load_channel,
+    load_channel_file,
+    load_channel_yaml,
+    spec_hash,
+)
 
 FIX = pathlib.Path(__file__).parent / "fixtures"
 
@@ -140,3 +146,44 @@ def test_non_mapping_file(tmp_path):
     path.write_text("- just\n- a list\n")
     with pytest.raises(ChannelSpecError):
         load_channel_file(path)
+
+
+GOOD_YAML = """\
+slug: main
+title: Main
+tempo: 96
+meter: 4/4
+length: 16
+sections:
+  all: { start: "1:1", end: "1:1", rule: identity }
+"""
+
+
+def test_load_channel_yaml_from_text_and_bytes():
+    assert load_channel_yaml(GOOD_YAML).slug == "main"
+    assert load_channel_yaml(GOOD_YAML.encode()) == load_channel_yaml(GOOD_YAML)
+
+
+def test_load_channel_yaml_errors_are_prefixed():
+    bad = GOOD_YAML.replace('end: "1:1"', 'end: "99:1"')
+    with pytest.raises(ChannelSpecError, match=r"^channel\.yaml: sections\.all\.end"):
+        load_channel_yaml(bad)
+    with pytest.raises(ChannelSpecError, match=r"^design\.yaml: "):
+        load_channel_yaml(bad, name="design.yaml")
+
+
+def test_load_channel_yaml_rejects_non_utf8():
+    with pytest.raises(ChannelSpecError, match=r"^channel\.yaml: not UTF-8 text"):
+        load_channel_yaml(b"slug: \xff\xfe")
+
+
+def test_load_channel_yaml_invalid_yaml_and_duplicate_key():
+    with pytest.raises(ChannelSpecError, match=r"^channel\.yaml: invalid YAML"):
+        load_channel_yaml("slug: [unclosed")
+    with pytest.raises(ChannelSpecError, match=r"^channel\.yaml: .*duplicate key"):
+        load_channel_yaml(DUP_YAML)
+
+
+def test_load_channel_yaml_non_mapping():
+    with pytest.raises(ChannelSpecError, match=r"^channel\.yaml: "):
+        load_channel_yaml("- a\n- list\n")

@@ -200,6 +200,28 @@ def load_channel_file(path: Union[str, "os.PathLike[str]"]) -> Channel:
     return load_channel(data)
 
 
+def load_channel_yaml(text: Union[str, bytes], name: str = "channel.yaml") -> Channel:
+    """Load and validate a channel spec from YAML text (or UTF-8 bytes).
+
+    Every error is a ChannelSpecError whose message starts with `<name>: `.
+    """
+    if isinstance(text, bytes):
+        try:
+            text = text.decode("utf-8")
+        except UnicodeDecodeError:
+            raise ChannelSpecError(f"{name}: not UTF-8 text") from None
+    try:
+        data = yaml.load(text, Loader=_UniqueKeyLoader)  # nosec: SafeLoader subclass
+    except ChannelSpecError as exc:
+        raise ChannelSpecError(f"{name}: {exc}") from None
+    except yaml.YAMLError as exc:
+        raise ChannelSpecError(f"{name}: invalid YAML: {exc}") from None
+    try:
+        return load_channel(data)
+    except ChannelSpecError as exc:
+        raise ChannelSpecError(f"{name}: {exc}") from None
+
+
 def _canonical(value: Any) -> Any:
     """Make a value JSON-encodable in a process-independent order (sets are sorted)."""
     if isinstance(value, Mapping):
