@@ -7,8 +7,10 @@ import sys
 
 import pytest
 
-from magenta_rapids.channels import ChannelSpecError, Event, Note, load_channel, load_channel_file, next_pass, register_rule
+from magenta_rapids.channels import ChannelSpecError, Event, Note, load_channel, load_channel_file, register_rule
 from magenta_rapids.channels import rules as rules_module
+
+from .music import next_pass
 
 BASE = {"slug": "t", "title": "T", "tempo": 120, "meter": "4/4", "length": 16}
 WHOLE = {"start": "1:1", "end": "1:1"}

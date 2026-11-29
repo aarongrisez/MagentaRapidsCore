@@ -52,7 +52,7 @@ C, E, G = Note(0, 480, 60, 0.5), Note(0, 480, 64, 0.6), Note(0, 480, 67, 0.7)
 def test_event_round_trip():
     ev = Event(10, (C, Note(240, 120, 72, 1.0)), "live:7")
     assert Event.from_dict(ev.to_dict()) == ev
-    assert set(ev.to_dict()) == {"tick", "origin", "notes"}
+    assert set(ev.to_dict()) == {"tick", "origin", "notes", "id", "by", "born", "age"}
     assert set(ev.to_dict()["notes"][0]) == {"offset_ticks", "duration_ticks", "midi", "velocity"}
 
 
@@ -113,3 +113,32 @@ def test_event_validity(ev, ok):
 )
 def test_note_validity(n, ok):
     assert n.is_valid() is ok
+
+
+def test_provenance_round_trip():
+    e = Event(5, (Note(0, 10, 60, 0.5),), "contribution", id="c.abc", by="u1", born=(7, 3), age=2)
+    assert Event.from_dict(e.to_dict()) == e
+
+
+def test_key_ignores_provenance():
+    a = Event.single(5, 10, 60, 0.5)
+    assert a.key() == a.with_(id="x", by="u", born=(1, 1), age=9).key()
+
+
+def test_old_dicts_load_without_provenance():
+    e = Event.from_dict(
+        {
+            "tick": 1,
+            "origin": "seed",
+            "notes": [{"offset_ticks": 0, "duration_ticks": 1, "midi": 60, "velocity": 1.0}],
+        }
+    )
+    assert (e.id, e.by, e.born, e.age) == ("", None, None, 0)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"id": 3}, {"age": -1}, {"age": 1.5}, {"born": (1,)}, {"born": (1, "2")}, {"by": 5}],
+)
+def test_invalid_provenance(changes):
+    assert not Event.single(0, 1, 60, 1.0).with_(**changes).is_valid()

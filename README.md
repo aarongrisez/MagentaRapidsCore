@@ -127,6 +127,41 @@ def octave_up(event, section, pass_no, rng):
     return [Event(event.tick, notes, event.origin)]
 ```
 
+Rules don't handle provenance. The engine keeps the input event's `id`, `by`, `born` and `origin` on its first output. Further outputs become `<id>/1`, `<id>/2`, and so on.
+
+### Facts and fold (event sourcing)
+
+Each event carries its provenance:
+- `id` is stable for its whole life;
+- `by` is the contributing user, or None for seed events;
+- `born` is the `(epoch, pass_no)` it was first heard on;
+- `age` is how many passes it has been announced on.
+
+`next_pass(...)` returns, besides the events, the **facts** that explain them:
+
+| fact | meaning |
+|---|---|
+| `Transformed` | a rule moved or reshaped the event |
+| `Spawned` | a rule produced an extra event from it |
+| `Collapsed` | an identical note at the same moment won (louder, then the lower id) |
+| `Dropped` | it ended, with a reason: `rule`, `cap`, `invalid`, `error`, `unsectioned` or `fresh` |
+
+An event left unchanged gets no fact. A channel's log is a sequence of `Batch`es (`genesis`, `pass`, `closing` or `skip`). `Seeded` and `Contributed` facts bring events in.
+
+`fold(state, batch)` replays one batch without running any rule, so history stays valid when rules change:
+
+```python
+from magenta_rapids.channels import Batch, LogState, fold, next_pass
+from magenta_rapids.channels.facts import Contributed
+
+result = next_pass(channel, events + heard, pass_no)
+batch = Batch("main", epoch, pass_no, version, starts_at,
+              tuple(Contributed(e.id, e, e.by, at) for e in heard) + result.facts, "pass")
+assert fold(LogState(tuple(events), ()), batch).events == result.events
+```
+
+`seed_ids(events, version)` gives seed events the ids `s<version>.<n>`. `new_contribution_id()` gives `c.<96 random bits>`.
+
 ## Conductor proofs
 
 A conductor authenticates each request with a proof signed by its own Ed25519 key. Proofs are DPoP-style (RFC 9449), and the private key never leaves the conductor.
