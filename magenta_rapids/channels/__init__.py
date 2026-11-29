@@ -1,6 +1,7 @@
 """Channels: looping temporal structure with addressable, overlapping sections."""
 
 from .engine import PassResult, next_pass, sections_at
+from .facts import Batch, Fact, LogState, fact_from_dict, fold, new_contribution_id, seed_ids
 from .model import Born, Event, Note, Section, contains
 from .rules import Rule, get_rule, register_rule, rule_names
 from .seed import Seed, load_seed
@@ -15,6 +16,13 @@ from .spec import (
 from .time import PPQ, ChannelSpecError, Meter, parse_meter, parse_position
 
 __all__ = [
+    "Batch",
+    "Fact",
+    "LogState",
+    "fact_from_dict",
+    "fold",
+    "new_contribution_id",
+    "seed_ids",
     "Born",
     "PassResult",
     "next_pass",
