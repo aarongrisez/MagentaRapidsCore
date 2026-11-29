@@ -127,7 +127,7 @@ def octave_up(event, section, pass_no, rng):
     return [Event(event.tick, notes, event.origin)]
 ```
 
-Rules don't handle provenance. The engine keeps the input event's `id`, `by`, `born` and `origin` on its first output. Further outputs become `<id>/1`, `<id>/2`, and so on.
+Rules don't handle provenance. The engine keeps the input event's `id`, `by`, `born` and `origin` on its first output. Further outputs become `<id>/<pass>.1`, `<id>/<pass>.2`, and so on, where `<pass>` is the pass they are born into. The pass in the id keeps it unique when the same event splits again on a later pass.
 
 ### Facts and fold (event sourcing)
 
