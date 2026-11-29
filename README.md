@@ -86,6 +86,33 @@ result.events, result.overflow, result.invalid, result.errors
 - **Invalid outputs** are dropped and counted as `invalid`. That covers anything that isn't an `Event`, an empty event, `notes` not given as a tuple, a negative offset, non-integer tick/offset/duration/midi, midi outside 0–127, a non-finite velocity or one outside 0–1, and zero duration.
 - **A rule that raises** is counted in `errors` and logged, and the other sections still apply. `next_pass` never raises because of a rule.
 
+### Bundles and seeds
+
+A channel is published as a bundle: its YAML design plus a MIDI file of **starting content** (the seed).
+
+```python
+from magenta_rapids.channels import load_channel_yaml, load_seed
+
+channel = load_channel_yaml(design_bytes)          # errors start with "channel.yaml: "
+seed = load_seed(midi_bytes, channel)              # errors start with "seed.mid: "
+seed.channel.tempo, seed.tempo_from_midi, seed.events
+```
+
+**Events.** Each MIDI note becomes its own single-note event, with origin `seed`. Events that start together, or overlap, stay distinct. Only an identical note at the same moment (same pitch, same onset, e.g. doubled across tracks) collapses into one; it keeps the longer duration and the higher velocity.
+
+**Tempo.** A tempo at the very start of the MIDI overrides the YAML's `tempo`. A tempo change later in the file is an error, since a channel has one tempo. Tempos must be between 1 and 1000 BPM, in the design and the MIDI alike. Designs loaded from text can't use YAML aliases (`*name`).
+
+**Conversion.** All tracks are merged, and MIDI channels and program changes are ignored for now. Positions are converted to PPQ 480 by beats.
+
+**Errors.** Loading fails on:
+- a note starting at or past the loop end;
+- a note-on with no note-off, or the reverse;
+- more notes than `max_notes_per_pass`;
+- type-2 files;
+- unreadable files.
+
+A MIDI with no notes is fine: the channel starts silent.
+
 ### Rules
 
 The built-in rules are `identity` (repeat) and `drop` (let go). A rule receives a whole event and returns zero or more events: it can move, transpose or reshape an event, split it, or drop it.
