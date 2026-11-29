@@ -91,6 +91,17 @@ def test_tempo_at_start_overrides_yaml():
     assert seed.channel.tempo == 150.0
 
 
+def test_absurd_midi_tempo_rejected():
+    # 1 microsecond per beat = 60,000,000 BPM
+    with pytest.raises(ChannelSpecError, match=r"^seed\.mid: tempo .*between 1 and 1000"):
+        load_seed(midi([(0, tempo(1))]), channel())
+
+
+def test_two_different_tempos_at_start_is_error():
+    with pytest.raises(ChannelSpecError, match="tempo changes"):
+        load_seed(midi([(0, tempo(500000)), (0, tempo(400000))]), channel())
+
+
 def test_no_tempo_keeps_yaml():
     seed = load_seed(midi([(0, on(60)), (96, off(60))]), channel(tempo=96))
     assert seed.channel.tempo == 96 and seed.tempo_from_midi is False

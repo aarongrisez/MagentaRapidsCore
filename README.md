@@ -100,7 +100,7 @@ seed.channel.tempo, seed.tempo_from_midi, seed.events
 
 **Events.** Each MIDI note becomes its own single-note event, with origin `seed`. Events that start together, or overlap, stay distinct. Only an identical note at the same moment (same pitch, same onset, e.g. doubled across tracks) collapses into one; it keeps the longer duration and the higher velocity.
 
-**Tempo.** A tempo at the very start of the MIDI overrides the YAML's `tempo`. A tempo change later in the file is an error, since a channel has one tempo.
+**Tempo.** A tempo at the very start of the MIDI overrides the YAML's `tempo`. A tempo change later in the file is an error, since a channel has one tempo. Tempos must be between 1 and 1000 BPM, in the design and the MIDI alike. Designs loaded from text can't use YAML aliases (`*name`).
 
 **Conversion.** All tracks are merged, and MIDI channels and program changes are ignored for now. Positions are converted to PPQ 480 by beats.
 

@@ -124,3 +124,15 @@ def test_spec_hash_stable_across_processes_with_set_params(tmp_path):
 
 
 assert pathlib  # used for type of tmp_path
+
+
+# Review (project 2) Important 1: extreme tempos and YAML aliases
+@pytest.mark.parametrize("tempo", [0.5, 1000.5, 1e200, 1e-200])
+def test_tempo_out_of_range_rejected(tempo):
+    with pytest.raises(ChannelSpecError, match="^tempo: must be between 1 and 1000"):
+        load_channel({**BASE, "tempo": tempo})
+
+
+@pytest.mark.parametrize("tempo", [1, 1000, 97.123456789])
+def test_tempo_in_range_accepted(tempo):
+    assert load_channel({**BASE, "tempo": tempo}).tempo == tempo

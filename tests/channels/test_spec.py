@@ -184,6 +184,17 @@ def test_load_channel_yaml_invalid_yaml_and_duplicate_key():
         load_channel_yaml(DUP_YAML)
 
 
+def test_load_channel_yaml_rejects_aliases():
+    recursive = GOOD_YAML.replace(
+        "rule: identity }", "rule: identity, params: &p {self: *p} }"
+    )
+    with pytest.raises(ChannelSpecError, match=r"^channel\.yaml: .*aliases"):
+        load_channel_yaml(recursive)
+    shared = GOOD_YAML + "limits: &l {max_notes_per_pass: 4}\nextra: *l\n"
+    with pytest.raises(ChannelSpecError, match=r"^channel\.yaml: .*aliases"):
+        load_channel_yaml(shared)
+
+
 def test_load_channel_yaml_non_mapping():
     with pytest.raises(ChannelSpecError, match=r"^channel\.yaml: "):
         load_channel_yaml("- a\n- list\n")

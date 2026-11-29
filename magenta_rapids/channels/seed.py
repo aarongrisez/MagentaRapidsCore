@@ -17,7 +17,7 @@ from typing import Dict, List, Tuple
 import mido
 
 from .model import Event
-from .spec import Channel
+from .spec import MAX_TEMPO, MIN_TEMPO, Channel
 from .time import PPQ, ChannelSpecError
 
 
@@ -64,7 +64,7 @@ def load_seed(  # pylint: disable=too-many-locals,too-many-branches
     for msg in mido.merge_tracks(midi.tracks):
         now += msg.time
         if msg.type == "set_tempo":
-            if now == 0:
+            if tempo_us is None and now == 0:
                 tempo_us = msg.tempo
             elif msg.tempo != tempo_us:
                 raise ChannelSpecError(
@@ -113,9 +113,9 @@ def load_seed(  # pylint: disable=too-many-locals,too-many-branches
     )
     if tempo_us is None:
         return Seed(channel, events, tempo_from_midi=False)
-    if tempo_us <= 0:
-        raise ChannelSpecError(f"{name}: tempo must be > 0")
-    tempo = round(60_000_000 / tempo_us, 6)
-    if not math.isfinite(tempo) or tempo <= 0:
-        raise ChannelSpecError(f"{name}: tempo must be a finite number > 0")
+    tempo = round(60_000_000 / tempo_us, 6) if tempo_us > 0 else math.inf
+    if not MIN_TEMPO <= tempo <= MAX_TEMPO:
+        raise ChannelSpecError(
+            f"{name}: tempo {tempo:g} BPM must be between {MIN_TEMPO} and {MAX_TEMPO} BPM"
+        )
     return Seed(replace(channel, tempo=tempo), events, tempo_from_midi=True)

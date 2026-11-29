@@ -20,6 +20,9 @@ from .rules import get_rule
 from .time import PPQ, ChannelSpecError, Meter, parse_meter, parse_position
 
 DEFAULT_MAX_NOTES_PER_PASS = 512
+#: tempo bounds (BPM), for designs and MIDI seeds alike
+MIN_TEMPO = 1
+MAX_TEMPO = 1000
 
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 _TOP_KEYS = {"slug", "title", "tempo", "meter", "length", "sections", "limits"}
@@ -135,8 +138,10 @@ def load_channel(data: Mapping[str, Any]) -> Channel:
     if not isinstance(title, str) or not title.strip():
         raise _err("title", "expected a non-empty string")
     tempo = _number(data["tempo"], "tempo")
-    if not math.isfinite(tempo) or tempo <= 0:
-        raise _err("tempo", f"must be a finite number > 0, got {tempo!r}")
+    if not math.isfinite(tempo) or not MIN_TEMPO <= tempo <= MAX_TEMPO:
+        raise _err(
+            "tempo", f"must be between {MIN_TEMPO} and {MAX_TEMPO} BPM, got {tempo!r}"
+        )
     try:
         meter = parse_meter(data["meter"])
     except ChannelSpecError as exc:
@@ -190,6 +195,19 @@ class _UniqueKeyLoader(yaml.SafeLoader):  # pylint: disable=too-many-ancestors
         return super().construct_mapping(node, deep=deep)
 
 
+class _NoAliasLoader(_UniqueKeyLoader):  # pylint: disable=too-many-ancestors
+    """Also rejects aliases: a design has no use for them, and they allow recursive
+    or exponentially large documents."""
+
+    def compose_node(self, parent, index):
+        if self.check_event(yaml.AliasEvent):
+            event = self.peek_event()
+            raise ChannelSpecError(
+                f"line {event.start_mark.line + 1}: YAML aliases (*name) aren't allowed"
+            )
+        return super().compose_node(parent, index)
+
+
 def load_channel_file(path: Union[str, "os.PathLike[str]"]) -> Channel:
     """Load and validate a channel spec from a YAML file."""
     with open(path, encoding="utf-8") as handle:
@@ -211,7 +229,7 @@ def load_channel_yaml(text: Union[str, bytes], name: str = "channel.yaml") -> Ch
         except UnicodeDecodeError:
             raise ChannelSpecError(f"{name}: not UTF-8 text") from None
     try:
-        data = yaml.load(text, Loader=_UniqueKeyLoader)  # nosec: SafeLoader subclass
+        data = yaml.load(text, Loader=_NoAliasLoader)  # nosec: SafeLoader subclass
     except ChannelSpecError as exc:
         raise ChannelSpecError(f"{name}: {exc}") from None
     except yaml.YAMLError as exc:
