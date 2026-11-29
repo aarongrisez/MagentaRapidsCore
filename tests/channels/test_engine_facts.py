@@ -104,8 +104,8 @@ def test_transform_is_a_fact_and_keeps_provenance():
 def test_split_spawns_numbered_children():
     ch = channel({"all": ("1:1", f"{BARS + 1}:1", "_split2")})
     result = next_pass(ch, [ev(0, id="a", by="u", age=1)], 0)
-    assert result.facts == (Spawned("a/1", "a", "_split2", "all", 1, (note(60),)),)
-    assert [(e.id, e.by, e.age) for e in result.events] == [("a", "u", 2), ("a/1", "u", 2)]
+    assert result.facts == (Spawned("a/1.1", "a", "_split2", "all", 1, (note(60),)),)
+    assert [(e.id, e.by, e.age) for e in result.events] == [("a", "u", 2), ("a/1.1", "u", 2)]
 
 
 def test_drop_outcomes_have_reasons():
@@ -149,7 +149,23 @@ def test_two_sections_number_children_across_sections():
     ch = channel({"one": ("1:1", "2:1", "_up"), "two": ("1:1", "2:1", "_split2")})
     result = next_pass(ch, [ev(0, id="a")], 0)
     assert [type(f).__name__ for f in result.facts] == ["Transformed", "Spawned", "Spawned"]
-    assert [f.id for f in result.facts] == ["a", "a/1", "a/2"]
+    assert [f.id for f in result.facts] == ["a", "a/1.1", "a/1.2"]
+
+
+@pytest.mark.parametrize("case", range(20))
+def test_ids_stay_unique_and_fold_holds_across_many_passes(case):
+    """A child id names the pass it was born on: the same parent splitting again on a
+    later pass must not reuse an id still alive."""
+    rng = random.Random(case)
+    ch = channel({"all": ("1:1", f"{BARS + 1}:1", rng.choice(["_split2", "_wild"]))}, cap=64)
+    events = (ev(rng.randrange(0, L // 240) * 240, id="a"), ev(480, 62, id="b"))
+    state = LogState(events, ())
+    for pass_no in range(30):
+        result = next_pass(ch, state.events, pass_no)
+        ids = [e.id for e in result.events]
+        assert len(ids) == len(set(ids)), f"duplicate ids on pass {pass_no + 1}: {ids}"
+        state = fold(state, Batch("t", 1, pass_no, 1, 0, result.facts, "pass"))
+        assert state.events == result.events
 
 
 RULES = ["identity", "drop", "_split2", "_up", "_wild", "_raise", "_bad"]

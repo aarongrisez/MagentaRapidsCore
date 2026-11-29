@@ -109,7 +109,8 @@ def _outputs(  # pylint: disable=too-many-locals,too-many-branches
             if (tick, out.notes) != (event.tick, event.notes):
                 facts.append(Transformed(event.id, rule, section_name, tick, out.notes))
         else:
-            child = event.with_(id=f"{event.id}/{k}", tick=tick, notes=out.notes)
+            # the pass in the id keeps it unique: the parent may split again later
+            child = event.with_(id=f"{event.id}/{pass_no + 1}.{k}", tick=tick, notes=out.notes)
             facts.append(Spawned(child.id, event.id, rule, section_name, tick, out.notes))
         placed.append((child, rule, section_name))
     return placed, facts, invalid, errors
@@ -122,7 +123,8 @@ def next_pass(  # pylint: disable=too-many-locals
 
     Rules decide each event's next form; the engine owns provenance: an event's
     first output keeps its id (and by/born/age/origin), further outputs become
-    `<id>/<k>`, and every announced event's age goes up by one.
+    `<id>/<pass>.<k>` (pass: the one being computed), and every announced event's
+    age goes up by one.
     """
     rng = random.Random(f"{seed}:{pass_no}")
     kept: Dict[tuple, Tuple[Event, str, str]] = {}
