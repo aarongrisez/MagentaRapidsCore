@@ -20,7 +20,9 @@ from typing import Any, ClassVar, Dict, List, Literal, Mapping, Optional, Sequen
 
 from .model import Event, Note
 
-DROP_REASONS = frozenset({"rule", "cap", "invalid", "error", "unsectioned", "fresh"})
+DROP_REASONS = frozenset(
+    {"rule", "cap", "invalid", "error", "unsectioned", "fresh", "fork", "join", "length"}
+)
 BATCH_KINDS = frozenset({"genesis", "pass", "closing", "skip", "fork", "end"})
 BatchKind = Literal["genesis", "pass", "closing", "skip", "fork", "end"]
 BATCH_VERSION = 3

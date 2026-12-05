@@ -1,0 +1,101 @@
+{
+  "v": 3,
+  "slug": "estuary",
+  "epoch": 0,
+  "pass_no": 4,
+  "branch": 2,
+  "version": 1,
+  "starts_at": 34000,
+  "kind": "pass",
+  "skip_to": null,
+  "facts": [
+    {
+      "kind": "contributed",
+      "id": "c.4.0@2",
+      "event": {
+        "tick": 1920,
+        "origin": "contribution",
+        "notes": [
+          {
+            "offset_ticks": 0,
+            "duration_ticks": 480,
+            "midi": 81,
+            "velocity": 0.5
+          }
+        ],
+        "id": "c.4.0@2",
+        "by": "heron",
+        "born": [
+          0,
+          4
+        ],
+        "age": 0,
+        "layer": "bells",
+        "sound": {}
+      },
+      "by": "heron",
+      "at": 36000
+    },
+    {
+      "kind": "contributed",
+      "id": "c.4.1@2",
+      "event": {
+        "tick": 7680,
+        "origin": "contribution",
+        "notes": [
+          {
+            "offset_ticks": 0,
+            "duration_ticks": 480,
+            "midi": 83,
+            "velocity": 0.5
+          }
+        ],
+        "id": "c.4.1@2",
+        "by": "heron",
+        "born": [
+          0,
+          4
+        ],
+        "age": 0,
+        "layer": "bells",
+        "sound": {}
+      },
+      "by": "heron",
+      "at": 42000
+    },
+    {
+      "kind": "signals",
+      "id": "signals",
+      "listeners": 14,
+      "all_listeners": 30,
+      "contributors": 1,
+      "chosen": 2,
+      "signed_in": 3,
+      "arrived": 0,
+      "left": 0,
+      "hour": 0
+    },
+    {
+      "kind": "transformed",
+      "id": "s1.2",
+      "rule": "transpose",
+      "section": "all",
+      "tick": 3840,
+      "notes": [
+        {
+          "offset_ticks": 0,
+          "duration_ticks": 480,
+          "midi": 55,
+          "velocity": 0.5
+        }
+      ],
+      "layer": "bells",
+      "sound": {},
+      "node": "lift",
+      "patch": "section:all",
+      "trail": [
+        "lift"
+      ]
+    }
+  ]
+}

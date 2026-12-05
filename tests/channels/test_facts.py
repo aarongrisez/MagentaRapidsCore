@@ -57,7 +57,7 @@ def test_unknown_fact_kind_raises():
         fact_from_dict({"kind": "teleported", "id": "a"})
 
 
-@pytest.mark.parametrize("reason", ["rule", "cap", "invalid", "error", "unsectioned", "fresh"])
+@pytest.mark.parametrize("reason", ["rule", "cap", "invalid", "error", "unsectioned", "fresh", "fork", "join", "length"])
 def test_drop_reasons(reason):
     assert fact_from_dict(Dropped("a", reason).to_dict()).reason == reason
 

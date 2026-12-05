@@ -1,0 +1,115 @@
+{
+  "v": 3,
+  "slug": "estuary",
+  "epoch": 0,
+  "pass_no": 9,
+  "branch": 2,
+  "version": 1,
+  "starts_at": 84000,
+  "kind": "pass",
+  "skip_to": null,
+  "facts": [
+    {
+      "kind": "signals",
+      "id": "signals",
+      "listeners": 4,
+      "all_listeners": 20,
+      "contributors": 0,
+      "chosen": 2,
+      "signed_in": 3,
+      "arrived": 0,
+      "left": 10,
+      "hour": 0
+    },
+    {
+      "kind": "moved",
+      "id": "l.4651ac5ce0b3c4a5",
+      "from": "deep",
+      "to": null,
+      "how": "left",
+      "signed_in": false,
+      "at": 90000
+    },
+    {
+      "kind": "moved",
+      "id": "l.68aeece22b93e0e7",
+      "from": "deep",
+      "to": null,
+      "how": "left",
+      "signed_in": false,
+      "at": 90000
+    },
+    {
+      "kind": "moved",
+      "id": "l.58621a2a3b0329e4",
+      "from": "deep",
+      "to": null,
+      "how": "left",
+      "signed_in": false,
+      "at": 90000
+    },
+    {
+      "kind": "moved",
+      "id": "l.5ef4a153b30352f3",
+      "from": "deep",
+      "to": null,
+      "how": "left",
+      "signed_in": false,
+      "at": 90000
+    },
+    {
+      "kind": "moved",
+      "id": "l.463bfa3dcebc398b",
+      "from": "deep",
+      "to": null,
+      "how": "left",
+      "signed_in": false,
+      "at": 90000
+    },
+    {
+      "kind": "moved",
+      "id": "l.a251db9fb9f72eb9",
+      "from": "deep",
+      "to": null,
+      "how": "left",
+      "signed_in": false,
+      "at": 90000
+    },
+    {
+      "kind": "moved",
+      "id": "l.640494b909033819",
+      "from": "deep",
+      "to": null,
+      "how": "left",
+      "signed_in": false,
+      "at": 90000
+    },
+    {
+      "kind": "moved",
+      "id": "l.8531c3bfec716067",
+      "from": "deep",
+      "to": null,
+      "how": "left",
+      "signed_in": false,
+      "at": 90000
+    },
+    {
+      "kind": "moved",
+      "id": "l.9b1e146071daaac2",
+      "from": "deep",
+      "to": null,
+      "how": "left",
+      "signed_in": false,
+      "at": 90000
+    },
+    {
+      "kind": "moved",
+      "id": "l.de19b7bc362e7ab5",
+      "from": "deep",
+      "to": null,
+      "how": "left",
+      "signed_in": false,
+      "at": 90000
+    }
+  ]
+}

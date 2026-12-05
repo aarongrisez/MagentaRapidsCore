@@ -1,0 +1,28 @@
+{
+  "v": 3,
+  "slug": "estuary",
+  "epoch": 0,
+  "pass_no": 5,
+  "branch": 2,
+  "version": 1,
+  "starts_at": 44000,
+  "kind": "end",
+  "skip_to": null,
+  "facts": [
+    {
+      "kind": "dropped",
+      "id": "c.4.1@2",
+      "reason": "join",
+      "rule": "join",
+      "section": null,
+      "node": null,
+      "patch": "join:home"
+    },
+    {
+      "kind": "ended",
+      "id": "deep",
+      "into": "shore",
+      "join": "home"
+    }
+  ]
+}
