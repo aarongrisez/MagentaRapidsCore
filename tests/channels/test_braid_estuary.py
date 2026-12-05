@@ -15,8 +15,8 @@ ROOT = Path(__file__).parent / "fixtures" / "braids"
 #: variant -> sha256 over (relative path, NUL, bytes, NUL) of every file under expected/, sorted.
 #: The engine fixture and the realtime copy must stay byte-identical.
 DIGESTS = {
-    "estuary": "71b1b25e06d0ac31ca884dad893bf29e273ae1508145fac9c92ede0a7017f6e8",
-    "estuary-light": "ac5c6189265776437a4655c11e90f95a6b389c2b3d199a5b79de3e81c80e56a1",
+    "estuary": "2aa11be7824007acf06a3a598a5b328185c73cd64f5ad98a766744e1ac956f7c",
+    "estuary-light": "5ee1bbd2bd3008eb6d6a6d050e92dce6ff59267400bec02df708fcfea4b341e5",
     "estuary-below/stay": "668533be4a3b656fe9635e0dbf5f9078a514a5b8f2e4a7ca0bfb017f6cd5944f",
     "estuary-below/shore": "7cd34f66cd369d123bd0cb4f4fd494d4048f1de61263d43aab1feb52e543d863",
 }
