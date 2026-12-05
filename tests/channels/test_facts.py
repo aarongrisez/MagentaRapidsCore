@@ -11,6 +11,7 @@ from magenta_rapids.channels.facts import (
     Batch,
     Collapsed,
     Contributed,
+    Crossed,
     Dropped,
     LogState,
     Seeded,
@@ -41,6 +42,8 @@ FACTS = [
     Collapsed("b", "c", "identity", "all"),
     Dropped("c", "rule", "drop", "all"),
     Dropped("x", "cap"),
+    Crossed("c.4.0@2", D, "deep"),
+    Crossed("a/6.1@1", A, "deep", twin="a"),
 ]
 
 
@@ -65,19 +68,19 @@ def test_unknown_drop_reason_raises():
 
 
 def test_batch_round_trip_including_skip():
-    b = Batch("main", 1, 4, 2, 9000, (), "skip", skip_to=10)
+    b = Batch("main", 1, 4, 2, 9000, (), "skip", branch=0, skip_to=10)
     assert Batch.from_dict(b.to_dict()) == b
-    full = Batch("main", 1, 5, 2, 9000, tuple(FACTS), "pass")
+    full = Batch("main", 1, 5, 2, 9000, tuple(FACTS), "pass", branch=0)
     assert Batch.from_dict(full.to_dict()) == full
 
 
 def test_unknown_batch_kind_raises():
     with pytest.raises(ValueError):
-        Batch.from_dict({**Batch("m", 1, 0, 1, 0, (), "pass").to_dict(), "kind": "maybe"})
+        Batch.from_dict({**Batch("m", 1, 0, 1, 0, (), "pass", branch=0).to_dict(), "kind": "maybe"})
 
 
 def test_genesis_announces_seeded_at_age_plus_one_and_keeps_pending():
-    g = Batch("m", 1, -1, 1, 0, (Seeded("b", B), Seeded("a", A), Seeded("d", D, pending=True)), "genesis")
+    g = Batch("m", 1, -1, 1, 0, (Seeded("b", B), Seeded("a", A), Seeded("d", D, pending=True)), "genesis", branch=0)
     state = fold(LogState((), ()), g)
     assert [(e.id, e.age) for e in state.events] == [("a", 4), ("b", 3)]  # sorted by key()
     assert state.recorded == (D,)
@@ -91,7 +94,7 @@ def test_pass_fold_applies_each_fact_kind():
         Spawned("a/1", "a", "split", "all", 8, (Note(0, 10, 60, 0.5),)),
         Collapsed("b", "c", "identity", "all"),
     )
-    out = fold(state, Batch("m", 1, 0, 1, 0, facts, "pass"))
+    out = fold(state, Batch("m", 1, 0, 1, 0, facts, "pass", branch=0))
     assert [e.id for e in out.events] == ["a", "a/1", "c", "d"]
     a, a1, c, d = out.events
     assert (a.tick, a.notes[0].midi, a.by, a.born, a.age) == (7, 61, "u1", (1, 0), 4)
@@ -101,30 +104,30 @@ def test_pass_fold_applies_each_fact_kind():
 
 
 def test_pass_fold_computes_carried_contributions_too():
-    out = fold(LogState((B,), (D,)), Batch("m", 1, 3, 1, 0, (), "pass"))
+    out = fold(LogState((B,), (D,)), Batch("m", 1, 3, 1, 0, (), "pass", branch=0))
     assert [(e.id, e.age) for e in out.events] == [("b", 3), ("d", 1)]
 
 
 def test_dropped_removes():
-    out = fold(LogState((A, B), ()), Batch("m", 1, 0, 1, 0, (Dropped("a", "cap"),), "pass"))
+    out = fold(LogState((A, B), ()), Batch("m", 1, 0, 1, 0, (Dropped("a", "cap"),), "pass", branch=0))
     assert [e.id for e in out.events] == ["b"]
 
 
 def test_skip_changes_nothing():
     state = LogState((A, B), (D,))
-    assert fold(state, Batch("m", 1, 4, 1, 0, (), "skip", skip_to=9)) == state
+    assert fold(state, Batch("m", 1, 4, 1, 0, (), "skip", branch=0, skip_to=9)) == state
 
 
 def test_closing_only_records_contributions_and_fresh_drops():
     state = LogState((A, B), ())
     facts = (Contributed("d", D, "u2", 1), Dropped("a", "fresh"))
-    out = fold(state, Batch("m", 1, 4, 1, 0, facts, "closing"))
+    out = fold(state, Batch("m", 1, 4, 1, 0, facts, "closing", branch=0))
     assert out.events == (B,) and out.recorded == (D,)
 
 
 def test_fact_for_unknown_event_raises():
     with pytest.raises(ValueError):
-        fold(LogState((A,), ()), Batch("m", 1, 0, 1, 0, (Dropped("zz", "rule"),), "pass"))
+        fold(LogState((A,), ()), Batch("m", 1, 0, 1, 0, (Dropped("zz", "rule"),), "pass", branch=0))
 
 
 def test_seed_ids_are_deterministic():
@@ -137,3 +140,73 @@ def test_contribution_ids_are_distinct_and_well_formed():
     ids = {new_contribution_id() for _ in range(1000)}
     assert len(ids) == 1000 and all(re.fullmatch(r"c\.[a-z2-7]{20}", i) for i in ids)
     assert new_contribution_id(random.Random(1)) == new_contribution_id(random.Random(1))
+
+
+PASS_DICT = Batch("m", 1, 0, 1, 0, (), "pass", branch=0).to_dict()
+
+
+def test_branch_round_trips():
+    b = Batch("s", 1, 2, 1, 0, (), "fork", branch=1, v=3)
+    assert Batch.from_dict(b.to_dict()) == b
+    assert b.to_dict()["branch"] == 1 and b.to_dict()["v"] == 3
+
+
+@pytest.mark.parametrize("patch", [{"v": 2}, {"v": 1}, {"v": None}, {"branch": None}])
+def test_old_or_unbranched_batches_are_refused(patch):
+    with pytest.raises(ValueError):
+        Batch.from_dict({k: v for k, v in {**PASS_DICT, **patch}.items() if v is not None})
+
+
+def batch(kind, *facts, branch=0):
+    return Batch("m", 1, 0, 1, 0, tuple(facts), kind, branch=branch)
+
+
+def test_crossed_adds_its_event():
+    state = fold(LogState((A,), ()), batch("pass", Crossed("c.4.0@2", D, "deep", None)))
+    assert {e.id for e in state.events} == {A.id, "c.4.0@2"}
+    crossed = next(e for e in state.events if e.id == "c.4.0@2")
+    assert (crossed.by, crossed.born, crossed.age) == ("u2", (1, 5), 1)
+
+
+def test_crossed_under_an_id_already_alive_raises():
+    with pytest.raises(ValueError):
+        fold(LogState((A,), ()), batch("pass", Crossed("a", D, "deep")))
+
+
+def test_fork_folds_like_pass_over_parent_state():
+    facts = (
+        Contributed("d", D, "u2", 1),
+        Transformed("a", "join", "all", 7, (Note(0, 10, 61, 0.5),)),
+        Crossed("x", C, "deep"),
+        Dropped("b", "rule"),
+    )
+    parent = LogState((A, B), (D,))
+    assert fold(parent, batch("fork", *facts, branch=1)) == fold(parent, batch("pass", *facts, branch=1))
+
+
+def test_end_removes_only_what_its_drops_name():
+    state = LogState((A, B), ())
+    out = fold(state, batch("end", Contributed("d", D, "u2", 1), Dropped("a", "rule"), branch=2))
+    assert out.events == (B,) and out.recorded == (D,)
+
+
+@pytest.mark.parametrize("case", range(100))
+def test_fold_property_fork_end_and_crossed(case):
+    rng = random.Random(case)
+    events = [ev(rng.randrange(0, 8) * 10, 60 + i, id=f"e{i}", age=rng.randrange(1, 5)) for i in range(rng.randrange(0, 8))]
+    recorded = [ev(rng.randrange(0, 8) * 10, 70 + i, id=f"r{i}", by="u", age=0) for i in range(rng.randrange(0, 3))]
+    state = LogState(tuple(events), tuple(recorded))
+    heard = tuple(Contributed(e.id, e, "u", 0) for e in recorded)
+    gone = {e.id for e in events if rng.random() < 0.3}
+    crossed = tuple(
+        Crossed(f"x{i}@{rng.randrange(1, 4)}", ev(rng.randrange(0, 8) * 10, 80 + i, by="v", age=2), "deep")
+        for i in range(rng.randrange(0, 4))
+    )
+    facts = heard + tuple(Dropped(i, "rule") for i in sorted(gone)) + crossed
+    as_pass = fold(state, batch("pass", *facts))
+    assert fold(state, batch("fork", *facts, branch=1)) == as_pass
+    ids = [e.id for e in as_pass.events]
+    assert len(ids) == len(set(ids))
+    assert set(ids) == {e.id for e in events + recorded if e.id not in gone} | {c.id for c in crossed}
+    ends = tuple(f for f in facts if not isinstance(f, Crossed))
+    assert fold(state, batch("end", *ends, branch=2)) == fold(state, batch("closing", *ends))

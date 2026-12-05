@@ -145,8 +145,9 @@ Each event carries its provenance:
 | `Spawned` | a rule produced an extra event from it |
 | `Collapsed` | an identical note at the same moment won (louder, then the lower id) |
 | `Dropped` | it ended, with a reason: `rule`, `cap`, `invalid`, `error`, `unsectioned` or `fresh` |
+| `Crossed` | an event started living in this branch, from another one (a join); `twin` names its other version |
 
-An event left unchanged gets no fact. A channel's log is a sequence of `Batch`es (`genesis`, `pass`, `closing` or `skip`). `Seeded` and `Contributed` facts bring events in.
+An event left unchanged gets no fact. A channel's log is a sequence of `Batch`es (`genesis`, `pass`, `closing`, `skip`, `fork` or `end`). Every batch carries `branch` (the line's serial, 0 for the root) and `v: 3`, the only version read. `Seeded` and `Contributed` facts bring events in.
 
 `fold(state, batch)` replays one batch without running any rule, so history stays valid when rules change:
 
@@ -156,7 +157,7 @@ from magenta_rapids.channels.facts import Contributed
 
 result = next_pass(channel, events + heard, pass_no)
 batch = Batch("main", epoch, pass_no, version, starts_at,
-              tuple(Contributed(e.id, e, e.by, at) for e in heard) + result.facts, "pass")
+              tuple(Contributed(e.id, e, e.by, at) for e in heard) + result.facts, "pass", branch=0)
 assert fold(LogState(tuple(events), ()), batch).events == result.events
 ```
 

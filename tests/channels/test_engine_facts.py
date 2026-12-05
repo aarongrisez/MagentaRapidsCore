@@ -164,7 +164,7 @@ def test_ids_stay_unique_and_fold_holds_across_many_passes(case):
         result = next_pass(ch, state.events, pass_no)
         ids = [e.id for e in result.events]
         assert len(ids) == len(set(ids)), f"duplicate ids on pass {pass_no + 1}: {ids}"
-        state = fold(state, Batch("t", 1, pass_no, 1, 0, result.facts, "pass"))
+        state = fold(state, Batch("t", 1, pass_no, 1, 0, result.facts, "pass", branch=0))
         assert state.events == result.events
 
 
@@ -205,5 +205,5 @@ def test_fold_reproduces_next_pass_exactly(case):
     pass_no = rng.randrange(0, 50)
     result = next_pass(ch, events + recorded, pass_no)
     heard = tuple(Contributed(e.id, e, e.by, 0) for e in recorded)
-    batch = Batch("t", 1, pass_no, 1, 0, heard + result.facts, "pass")
+    batch = Batch("t", 1, pass_no, 1, 0, heard + result.facts, "pass", branch=0)
     assert fold(LogState(tuple(events), ()), batch).events == result.events

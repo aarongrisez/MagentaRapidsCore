@@ -21,8 +21,9 @@ from typing import Any, ClassVar, Dict, List, Literal, Mapping, Optional, Sequen
 from .model import Event, Note
 
 DROP_REASONS = frozenset({"rule", "cap", "invalid", "error", "unsectioned", "fresh"})
-BATCH_KINDS = frozenset({"genesis", "pass", "closing", "skip"})
-BatchKind = Literal["genesis", "pass", "closing", "skip"]
+BATCH_KINDS = frozenset({"genesis", "pass", "closing", "skip", "fork", "end"})
+BatchKind = Literal["genesis", "pass", "closing", "skip", "fork", "end"]
+BATCH_VERSION = 3
 
 
 def _notes(data: Sequence[Mapping[str, Any]]) -> Tuple[Note, ...]:
@@ -157,7 +158,32 @@ class Dropped:
         }
 
 
-Fact = Union[Seeded, Contributed, Transformed, Spawned, Collapsed, Dropped]
+@dataclass(frozen=True)
+class Crossed:
+    """An event starts living in this branch, from branch `from_branch` (a join).
+
+    `id` is the id it lives under here (the event's own, or a new one for the extra
+    version of `differs: both`, whose `twin` names the id of its other version).
+    The event keeps its provenance.
+    """
+
+    kind: ClassVar[str] = "crossed"
+    id: str  # pylint: disable=invalid-name
+    event: Event
+    from_branch: str
+    twin: Optional[str] = None
+
+    def to_dict(self) -> dict:
+        return {
+            "kind": self.kind,
+            "id": self.id,
+            "event": self.event.to_dict(),
+            "from": self.from_branch,
+            "twin": self.twin,
+        }
+
+
+Fact = Union[Seeded, Contributed, Transformed, Spawned, Collapsed, Dropped, Crossed]
 
 
 def fact_from_dict(data: Mapping[str, Any]) -> Fact:  # pylint: disable=too-many-return-statements
@@ -186,6 +212,14 @@ def fact_from_dict(data: Mapping[str, Any]) -> Fact:  # pylint: disable=too-many
         if data.get("reason") not in DROP_REASONS:
             raise ValueError(f"unknown drop reason {data.get('reason')!r}")
         return Dropped(fid, str(data["reason"]), data.get("rule"), data.get("section"))
+    if kind == "crossed":
+        twin = data.get("twin")
+        return Crossed(
+            fid,
+            Event.from_dict(data["event"]),
+            str(data["from"]),
+            str(twin) if twin is not None else None,
+        )
     raise ValueError(f"unknown fact kind {kind!r}")
 
 
@@ -195,6 +229,9 @@ class Batch:  # pylint: disable=too-many-instance-attributes
 
     pass_no is the pass being closed (-1 for an epoch's genesis). A skip batch
     covers passes pass_no .. skip_to - 1 that were never computed (an outage).
+
+    branch is the serial of the line the batch belongs to (0 for the root). A `fork`
+    batch is a child line's first batch; an `end` batch is a line's last.
     """
 
     slug: str
@@ -204,12 +241,14 @@ class Batch:  # pylint: disable=too-many-instance-attributes
     starts_at: int
     facts: Tuple[Fact, ...]
     kind: BatchKind
+    branch: int
     skip_to: Optional[int] = None
-    v: int = 1
+    v: int = BATCH_VERSION
 
     def to_dict(self) -> dict:
         return {
             "v": self.v,
+            "branch": self.branch,
             "slug": self.slug,
             "epoch": self.epoch,
             "pass_no": self.pass_no,
@@ -222,7 +261,12 @@ class Batch:  # pylint: disable=too-many-instance-attributes
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "Batch":
-        """Parse a batch; ValueError for an unknown kind or a malformed skip."""
+        """Parse a batch; ValueError for an unknown kind, a malformed skip, or any
+        batch that is not v 3 with a branch."""
+        if data.get("v") != BATCH_VERSION:
+            raise ValueError(f"unsupported batch version {data.get('v')!r}")
+        if data.get("branch") is None:
+            raise ValueError("a batch needs a branch")
         kind = data.get("kind")
         if kind not in BATCH_KINDS:
             raise ValueError(f"unknown batch kind {kind!r}")
@@ -237,8 +281,9 @@ class Batch:  # pylint: disable=too-many-instance-attributes
             starts_at=int(data["starts_at"]),
             facts=tuple(fact_from_dict(f) for f in data.get("facts", [])),
             kind=kind,
+            branch=int(data["branch"]),
             skip_to=int(skip_to) if skip_to is not None else None,
-            v=int(data.get("v", 1)),
+            v=BATCH_VERSION,
         )
         if batch.skip_to is not None and batch.skip_to <= batch.pass_no:
             raise ValueError("skip_to must be after pass_no")
@@ -272,7 +317,7 @@ def fold(state: LogState, batch: Batch) -> LogState:
             tuple(f.event for f in seeded if f.pending),
         )
     heard = tuple(f.event for f in batch.facts if isinstance(f, Contributed))
-    if batch.kind == "closing":
+    if batch.kind in ("closing", "end"):
         gone = {f.id for f in batch.facts if isinstance(f, Dropped)}
         return LogState(_without(state.events, gone), _without(state.recorded + heard, gone))
     inputs: Dict[str, Event] = {}
@@ -288,6 +333,10 @@ def fold(state: LogState, batch: Batch) -> LogState:
         elif isinstance(fact, Spawned):
             parent = _need(inputs, fact.parent)
             current[fact.id] = parent.with_(id=fact.id, tick=fact.tick, notes=fact.notes)
+        elif isinstance(fact, Crossed):
+            if fact.id in current:
+                raise ValueError(f"crossed event {fact.id!r} already lives here")
+            current[fact.id] = fact.event.with_(id=fact.id)
         elif isinstance(fact, (Collapsed, Dropped)):
             _need(current, fact.id)
             del current[fact.id]
@@ -315,10 +364,12 @@ def new_contribution_id(rng: Optional[random.Random] = None) -> str:
 
 __all__: List[str] = [
     "BATCH_KINDS",
+    "BATCH_VERSION",
     "DROP_REASONS",
     "Batch",
     "Collapsed",
     "Contributed",
+    "Crossed",
     "Dropped",
     "Fact",
     "LogState",
