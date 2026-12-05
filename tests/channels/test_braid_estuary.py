@@ -29,6 +29,7 @@ STUDIO_ONLY_KINDS = frozenset(
         "moved", "notified", "held", "refused", "light",  # the conductor's
         "branch", "forked", "joined", "ended",  # the braid's structure
         "merged", "generated", "state", "transition",  # the studio engine's
+        "scene",  # the conductor's genesis fact
     }
 )
 
@@ -58,7 +59,7 @@ def core_view(raw):
 
 
 def fold_line(batches, state):
-    """Fold one line; yield (pass the next announce belongs to, events) after each batch."""
+    """Fold one line from `state`; yield (batch's pass_no, batch, state after it) for each batch."""
     for pass_no in sorted(batches):
         batch = core_view(batches[pass_no])
         state = fold(state, batch)
@@ -90,6 +91,7 @@ def test_folding_each_line_reproduces_what_it_heard(variant):
     serial_of = {"main": 0}
     states_at_batch = {}  # (serial, pass_no) -> state after that batch
     checked = {}
+    ended = []  # (state left when a source's line ended, destination branch id, join id)
     for serial in sorted(lines):
         batches = lines[serial]
         first = batches[min(batches)]
@@ -104,6 +106,8 @@ def test_folding_each_line_reproduces_what_it_heard(variant):
             state = states_at_batch[(serial_of[branch_fact["parent"]], first["pass_no"])]
         for pass_no, batch, state in fold_line(batches, state):
             states_at_batch[(serial, pass_no)] = state
+            for fact in (f for f in batches[pass_no]["facts"] if f["kind"] == "ended"):
+                ended.append((state, fact["into"], fact["join"]))
             if batch.kind in ("end", "closing"):
                 continue
             expected = heard[str(serial)][str(pass_no + 1)]
@@ -111,6 +115,17 @@ def test_folding_each_line_reproduces_what_it_heard(variant):
             assert by_id(state.events) == want, f"line {serial}, pass {pass_no + 1}"
             assert len(state.events) == len(want)
             checked.setdefault(serial, set()).add(pass_no + 1)
+    # What an `end` leaves behind lives on in the destination's join pass: its drops took
+    # away exactly what the join did not carry over.
+    for state, into, join in ended:
+        dest = lines[serial_of[into]]
+        join_batch = next(
+            raw for raw in dest.values() if any(f["kind"] == "joined" and f["id"] == join for f in raw["facts"])
+        )
+        alive = {e["id"] for e in heard[str(serial_of[into])][str(join_batch["pass_no"] + 1)]}
+        left = {e.id for e in state.events + state.recorded}
+        assert left <= alive, f"{join}: {sorted(left - alive)} left after the end but not alive in {into}"
+    assert (len(ended) > 0) == (variant in ("estuary", "estuary-light"))
     # nothing in heard.json went unchecked
     assert {int(s): {int(p) for p in ps} for s, ps in heard.items()} == checked
 
