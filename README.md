@@ -144,9 +144,12 @@ Each event carries its provenance:
 | `Transformed` | a rule moved or reshaped the event |
 | `Spawned` | a rule produced an extra event from it |
 | `Collapsed` | an identical note at the same moment won (louder, then the lower id) |
-| `Dropped` | it ended, with a reason: `rule`, `cap`, `invalid`, `error`, `unsectioned` or `fresh` |
+| `Dropped` | it ended, with a reason: `rule`, `cap`, `invalid`, `error`, `unsectioned`, `fresh`, `fork`, `join` or `length` |
+| `Crossed` | a join brought an event into this branch from branch id `from`. `event.id` equals the fact's `id`; for the extra version of `differs: both` it is a new id, and `twin` names the other version |
 
-An event left unchanged gets no fact. A channel's log is a sequence of `Batch`es (`genesis`, `pass`, `closing` or `skip`). `Seeded` and `Contributed` facts bring events in.
+An event left unchanged gets no fact. A channel's log is a sequence of `Batch`es (`genesis`, `pass`, `closing`, `skip`, `fork` or `end`). Every batch carries `branch` (the line's serial, an int, 0 for the root) and `v: 3`, the only version read. `Batch.from_dict(data, parse_fact=fact_from_dict)` takes a caller's own fact parser and keeps those checks.
+
+A braided channel has one line of batches per branch. A fork always ends the parent's line with an `end` batch numbered *n* (its last contributions, and the `forked` fact, which Core doesn't parse). Every child, even one that keeps the parent's id and seed, is a new line with a new serial; its first batch is a `fork` batch numbered *n*, folded (like a `pass`) from the parent's state after that `end`. Nothing follows an `end`. `fold_line(base, batches)` folds one whole line and checks this shape. `Seeded` and `Contributed` facts bring events in.
 
 `fold(state, batch)` replays one batch without running any rule, so history stays valid when rules change:
 
@@ -156,7 +159,7 @@ from magenta_rapids.channels.facts import Contributed
 
 result = next_pass(channel, events + heard, pass_no)
 batch = Batch("main", epoch, pass_no, version, starts_at,
-              tuple(Contributed(e.id, e, e.by, at) for e in heard) + result.facts, "pass")
+              tuple(Contributed(e.id, e, e.by, at) for e in heard) + result.facts, "pass", branch=0)
 assert fold(LogState(tuple(events), ()), batch).events == result.events
 ```
 

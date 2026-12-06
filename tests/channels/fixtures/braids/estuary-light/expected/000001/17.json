@@ -1,0 +1,153 @@
+{
+  "v": 3,
+  "slug": "estuary",
+  "epoch": 0,
+  "pass_no": 17,
+  "branch": 1,
+  "version": 1,
+  "starts_at": 136000,
+  "kind": "pass",
+  "skip_to": null,
+  "facts": [
+    {
+      "kind": "signals",
+      "id": "signals",
+      "listeners": 16,
+      "all_listeners": 20,
+      "contributors": 0,
+      "chosen": 4,
+      "signed_in": 5,
+      "arrived": 0,
+      "left": 0,
+      "hour": 0
+    },
+    {
+      "kind": "joined",
+      "id": "floor:deep",
+      "sources": [
+        "deep"
+      ],
+      "into": "shore",
+      "meet": "split",
+      "merge": {
+        "changed": "wins",
+        "differs": "into",
+        "lost": "keep"
+      },
+      "why": "floor"
+    },
+    {
+      "kind": "transformed",
+      "id": "s1.0",
+      "rule": "join",
+      "section": null,
+      "tick": 0,
+      "notes": [
+        {
+          "offset_ticks": 0,
+          "duration_ticks": 480,
+          "midi": 48,
+          "velocity": 0.6
+        }
+      ],
+      "layer": "keys",
+      "sound": {},
+      "node": null,
+      "patch": "join:floor:deep",
+      "trail": []
+    },
+    {
+      "kind": "transformed",
+      "id": "s1.1",
+      "rule": "join",
+      "section": null,
+      "tick": 1920,
+      "notes": [
+        {
+          "offset_ticks": 0,
+          "duration_ticks": 480,
+          "midi": 52,
+          "velocity": 0.6
+        }
+      ],
+      "layer": "keys",
+      "sound": {},
+      "node": null,
+      "patch": "join:floor:deep",
+      "trail": []
+    },
+    {
+      "kind": "crossed",
+      "id": "c.4.0@2",
+      "event": {
+        "tick": 1920,
+        "origin": "contribution",
+        "notes": [
+          {
+            "offset_ticks": 0,
+            "duration_ticks": 480,
+            "midi": 81,
+            "velocity": 0.5
+          }
+        ],
+        "id": "c.4.0@2",
+        "by": "heron",
+        "born": [
+          0,
+          4
+        ],
+        "age": 10,
+        "layer": "bells",
+        "sound": {}
+      },
+      "from": "deep",
+      "twin": null
+    },
+    {
+      "kind": "notified",
+      "id": "c.4.1@2",
+      "by": [
+        "heron"
+      ],
+      "notice": "ended",
+      "reason": "position",
+      "join": "floor:deep"
+    },
+    {
+      "kind": "moved",
+      "id": "l.f187c3b97f1f085e",
+      "from": "deep",
+      "to": "shore",
+      "how": "joined",
+      "signed_in": true,
+      "at": 144000
+    },
+    {
+      "kind": "moved",
+      "id": "l.2a9f464d3c26a884",
+      "from": "deep",
+      "to": "shore",
+      "how": "joined",
+      "signed_in": true,
+      "at": 144000
+    },
+    {
+      "kind": "moved",
+      "id": "l.8b619773f76337ca",
+      "from": "deep",
+      "to": "shore",
+      "how": "joined",
+      "signed_in": true,
+      "at": 144000
+    },
+    {
+      "kind": "moved",
+      "id": "l.c1a6eb8aa97de5f8",
+      "from": "deep",
+      "to": "shore",
+      "how": "joined",
+      "signed_in": false,
+      "at": 144000
+    }
+  ]
+}

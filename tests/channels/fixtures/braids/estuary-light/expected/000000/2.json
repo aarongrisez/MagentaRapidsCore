@@ -1,0 +1,42 @@
+{
+  "v": 3,
+  "slug": "estuary",
+  "epoch": 0,
+  "pass_no": 2,
+  "branch": 0,
+  "version": 1,
+  "starts_at": 16000,
+  "kind": "end",
+  "skip_to": null,
+  "facts": [
+    {
+      "kind": "cue",
+      "id": "split",
+      "at": 20000
+    },
+    {
+      "kind": "signals",
+      "id": "signals",
+      "listeners": 30,
+      "all_listeners": 30,
+      "contributors": 0,
+      "chosen": 0,
+      "signed_in": 8,
+      "arrived": 0,
+      "left": 0,
+      "hour": 0
+    },
+    {
+      "kind": "forked",
+      "id": "split",
+      "children": [
+        "shore",
+        "deep"
+      ],
+      "serials": [
+        1,
+        2
+      ]
+    }
+  ]
+}

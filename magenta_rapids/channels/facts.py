@@ -16,13 +16,19 @@ import base64
 import os
 import random
 from dataclasses import dataclass
-from typing import Any, ClassVar, Dict, List, Literal, Mapping, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, ClassVar, Dict, List, Literal, Mapping, Optional, Sequence, Tuple, Union
 
 from .model import Event, Note
 
-DROP_REASONS = frozenset({"rule", "cap", "invalid", "error", "unsectioned", "fresh"})
-BATCH_KINDS = frozenset({"genesis", "pass", "closing", "skip"})
-BatchKind = Literal["genesis", "pass", "closing", "skip"]
+# `fork`, `join` and `length` are braid reasons. The spec (section 17) leaves DROP_REASONS
+# alone and lets the studio engine extend it; Core takes them deliberately, so that its
+# own fold of a braided log can parse every drop the log holds.
+DROP_REASONS = frozenset(
+    {"rule", "cap", "invalid", "error", "unsectioned", "fresh", "fork", "join", "length"}
+)
+BATCH_KINDS = frozenset({"genesis", "pass", "closing", "skip", "fork", "end"})
+BatchKind = Literal["genesis", "pass", "closing", "skip", "fork", "end"]
+BATCH_VERSION = 3
 
 
 def _notes(data: Sequence[Mapping[str, Any]]) -> Tuple[Note, ...]:
@@ -157,7 +163,41 @@ class Dropped:
         }
 
 
-Fact = Union[Seeded, Contributed, Transformed, Spawned, Collapsed, Dropped]
+@dataclass(frozen=True)
+class Crossed:
+    """An event starts living in this branch, brought in by a join.
+
+    `event.id` is always equal to `id`: the id it lives under here. For the extra
+    version of `differs: both`, the event carries the new id and `twin` names the id
+    of its other version. `from_branch` is the source's branch id (a string such as
+    "deep"), not its serial. The event keeps its own provenance and age.
+    """
+
+    kind: ClassVar[str] = "crossed"
+    id: str  # pylint: disable=invalid-name
+    event: Event
+    from_branch: str
+    twin: Optional[str] = None
+
+    def __post_init__(self) -> None:
+        if self.event.id != self.id:
+            raise ValueError(f"crossed event id {self.event.id!r} differs from fact id {self.id!r}")
+        if not isinstance(self.from_branch, str):
+            raise ValueError(f"crossed `from` must be a branch id string, not {self.from_branch!r}")
+        if self.twin is not None and not isinstance(self.twin, str):
+            raise ValueError(f"crossed `twin` must be an id string or null, not {self.twin!r}")
+
+    def to_dict(self) -> dict:
+        return {
+            "kind": self.kind,
+            "id": self.id,
+            "event": self.event.to_dict(),
+            "from": self.from_branch,
+            "twin": self.twin,
+        }
+
+
+Fact = Union[Seeded, Contributed, Transformed, Spawned, Collapsed, Dropped, Crossed]
 
 
 def fact_from_dict(data: Mapping[str, Any]) -> Fact:  # pylint: disable=too-many-return-statements
@@ -186,6 +226,8 @@ def fact_from_dict(data: Mapping[str, Any]) -> Fact:  # pylint: disable=too-many
         if data.get("reason") not in DROP_REASONS:
             raise ValueError(f"unknown drop reason {data.get('reason')!r}")
         return Dropped(fid, str(data["reason"]), data.get("rule"), data.get("section"))
+    if kind == "crossed":
+        return Crossed(fid, Event.from_dict(data["event"]), data["from"], data.get("twin"))
     raise ValueError(f"unknown fact kind {kind!r}")
 
 
@@ -195,6 +237,10 @@ class Batch:  # pylint: disable=too-many-instance-attributes
 
     pass_no is the pass being closed (-1 for an epoch's genesis). A skip batch
     covers passes pass_no .. skip_to - 1 that were never computed (an outage).
+
+    branch is the serial of the line the batch belongs to (an int >= 0; 0 for the root).
+    A `fork` batch is a child line's first batch (branch >= 1); an `end` batch is a
+    line's last. `genesis` is only the root's. `v` is always 3.
     """
 
     slug: str
@@ -204,12 +250,24 @@ class Batch:  # pylint: disable=too-many-instance-attributes
     starts_at: int
     facts: Tuple[Fact, ...]
     kind: BatchKind
+    branch: int
     skip_to: Optional[int] = None
-    v: int = 1
+    v: int = BATCH_VERSION
+
+    def __post_init__(self) -> None:
+        if self.v != BATCH_VERSION:
+            raise ValueError(f"unsupported batch version {self.v!r}")
+        if not isinstance(self.branch, int) or isinstance(self.branch, bool) or self.branch < 0:
+            raise ValueError(f"branch must be an int >= 0, not {self.branch!r}")
+        if self.kind == "genesis" and self.branch != 0:
+            raise ValueError("a genesis batch belongs to branch 0")
+        if self.kind == "fork" and self.branch < 1:
+            raise ValueError("a fork batch starts a child line: its branch is 1 or more")
 
     def to_dict(self) -> dict:
         return {
             "v": self.v,
+            "branch": self.branch,
             "slug": self.slug,
             "epoch": self.epoch,
             "pass_no": self.pass_no,
@@ -221,8 +279,22 @@ class Batch:  # pylint: disable=too-many-instance-attributes
         }
 
     @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> "Batch":
-        """Parse a batch; ValueError for an unknown kind or a malformed skip."""
+    def from_dict(
+        cls, data: Mapping[str, Any], parse_fact: Optional[Callable[[Mapping[str, Any]], Any]] = None
+    ) -> "Batch":
+        """Parse a batch; ValueError for an unknown kind, a malformed skip, or any
+        batch that is not v 3 with a valid branch.
+
+        parse_fact parses each fact (default: `fact_from_dict`). A caller with facts of
+        its own, such as the studio engine, passes a parser that knows them and keeps
+        this method's envelope checks.
+        """
+        parse_fact = parse_fact or fact_from_dict
+        if data.get("v") != BATCH_VERSION:
+            raise ValueError(f"unsupported batch version {data.get('v')!r}")
+        branch = data.get("branch")
+        if not isinstance(branch, int) or isinstance(branch, bool):
+            raise ValueError(f"a batch needs an integer branch, not {branch!r}")
         kind = data.get("kind")
         if kind not in BATCH_KINDS:
             raise ValueError(f"unknown batch kind {kind!r}")
@@ -235,10 +307,11 @@ class Batch:  # pylint: disable=too-many-instance-attributes
             pass_no=int(data["pass_no"]),
             version=int(data["version"]),
             starts_at=int(data["starts_at"]),
-            facts=tuple(fact_from_dict(f) for f in data.get("facts", [])),
+            facts=tuple(parse_fact(f) for f in data.get("facts", [])),
             kind=kind,
+            branch=branch,
             skip_to=int(skip_to) if skip_to is not None else None,
-            v=int(data.get("v", 1)),
+            v=BATCH_VERSION,
         )
         if batch.skip_to is not None and batch.skip_to <= batch.pass_no:
             raise ValueError("skip_to must be after pass_no")
@@ -262,7 +335,14 @@ def _without(events: Sequence[Event], gone: set) -> Tuple[Event, ...]:
 
 
 def fold(state: LogState, batch: Batch) -> LogState:
-    """Apply one batch (pure). ValueError for a fact about an event that isn't there."""
+    """Apply one batch (pure). ValueError for a fact about an event that isn't there,
+    or for a kind of fact the batch does not take.
+
+    `fork` folds like `pass`, from the state the parent's line ended in (see the module
+    docstring). `end` folds like `closing`: it takes only `contributed` and `dropped`
+    facts. A `crossed` event is added to the pass it is in, and can be transformed or
+    dropped by later facts of the same batch.
+    """
     if batch.kind == "skip":
         return state
     if batch.kind == "genesis":
@@ -272,7 +352,10 @@ def fold(state: LogState, batch: Batch) -> LogState:
             tuple(f.event for f in seeded if f.pending),
         )
     heard = tuple(f.event for f in batch.facts if isinstance(f, Contributed))
-    if batch.kind == "closing":
+    if batch.kind in ("closing", "end"):
+        for fact in batch.facts:
+            if not isinstance(fact, (Contributed, Dropped)):
+                raise ValueError(f"{fact.kind} fact in a {batch.kind} batch")
         gone = {f.id for f in batch.facts if isinstance(f, Dropped)}
         return LogState(_without(state.events, gone), _without(state.recorded + heard, gone))
     inputs: Dict[str, Event] = {}
@@ -288,12 +371,39 @@ def fold(state: LogState, batch: Batch) -> LogState:
         elif isinstance(fact, Spawned):
             parent = _need(inputs, fact.parent)
             current[fact.id] = parent.with_(id=fact.id, tick=fact.tick, notes=fact.notes)
+        elif isinstance(fact, Crossed):
+            if fact.id in current:
+                raise ValueError(f"crossed event {fact.id!r} already lives here")
+            current[fact.id] = fact.event
         elif isinstance(fact, (Collapsed, Dropped)):
             _need(current, fact.id)
             del current[fact.id]
         else:
             raise ValueError(f"{fact.kind} fact in a {batch.kind} batch")
     return LogState(_announce(list(current.values())), ())
+
+
+def fold_line(base: LogState, batches: Sequence[Batch]) -> LogState:
+    """Fold one branch's whole line of batches (pure) and check its shape.
+
+    base is the state the line starts from: ignored for the root's line, which starts
+    with its `genesis`; for a child's line, the parent's state after its `end` batch.
+    ValueError if the first batch is not a `genesis` (root) or `fork`, if a batch
+    belongs to another branch, or if anything follows an `end`.
+    """
+    if not batches:
+        return base
+    first = batches[0]
+    if first.kind not in ("genesis", "fork"):
+        raise ValueError(f"a line starts with genesis or fork, not {first.kind}")
+    state = LogState((), ()) if first.kind == "genesis" else base
+    for index, batch in enumerate(batches):
+        if batch.branch != first.branch:
+            raise ValueError(f"batch of branch {batch.branch} in the line of branch {first.branch}")
+        if index and batches[index - 1].kind == "end":
+            raise ValueError(f"a {batch.kind} batch follows the end of branch {batch.branch}")
+        state = fold(state, batch)
+    return state
 
 
 def _need(events: Mapping[str, Event], fid: str) -> Event:
@@ -315,10 +425,12 @@ def new_contribution_id(rng: Optional[random.Random] = None) -> str:
 
 __all__: List[str] = [
     "BATCH_KINDS",
+    "BATCH_VERSION",
     "DROP_REASONS",
     "Batch",
     "Collapsed",
     "Contributed",
+    "Crossed",
     "Dropped",
     "Fact",
     "LogState",
@@ -327,6 +439,7 @@ __all__: List[str] = [
     "Transformed",
     "fact_from_dict",
     "fold",
+    "fold_line",
     "new_contribution_id",
     "seed_ids",
 ]

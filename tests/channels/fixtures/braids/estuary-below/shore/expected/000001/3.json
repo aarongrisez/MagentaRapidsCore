@@ -1,0 +1,47 @@
+{
+  "v": 3,
+  "slug": "estuary",
+  "epoch": 0,
+  "pass_no": 3,
+  "branch": 1,
+  "version": 1,
+  "starts_at": 24000,
+  "kind": "pass",
+  "skip_to": null,
+  "facts": [
+    {
+      "kind": "signals",
+      "id": "signals",
+      "listeners": 24,
+      "all_listeners": 24,
+      "contributors": 0,
+      "chosen": 0,
+      "signed_in": 8,
+      "arrived": 24,
+      "left": 0,
+      "hour": 0
+    },
+    {
+      "kind": "transformed",
+      "id": "s1.2",
+      "rule": "transpose",
+      "section": "all",
+      "tick": 3840,
+      "notes": [
+        {
+          "offset_ticks": 0,
+          "duration_ticks": 480,
+          "midi": 91,
+          "velocity": 0.5
+        }
+      ],
+      "layer": "bells",
+      "sound": {},
+      "node": "lift",
+      "patch": "section:all",
+      "trail": [
+        "lift"
+      ]
+    }
+  ]
+}

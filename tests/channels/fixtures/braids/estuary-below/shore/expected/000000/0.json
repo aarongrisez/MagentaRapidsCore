@@ -1,0 +1,25 @@
+{
+  "v": 3,
+  "slug": "estuary",
+  "epoch": 0,
+  "pass_no": 0,
+  "branch": 0,
+  "version": 1,
+  "starts_at": 0,
+  "kind": "pass",
+  "skip_to": null,
+  "facts": [
+    {
+      "kind": "signals",
+      "id": "signals",
+      "listeners": 24,
+      "all_listeners": 24,
+      "contributors": 0,
+      "chosen": 0,
+      "signed_in": 8,
+      "arrived": 24,
+      "left": 0,
+      "hour": 0
+    }
+  ]
+}
