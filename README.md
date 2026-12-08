@@ -6,14 +6,14 @@ The core library for Magenta Rapids. It stores MIDI in an *environment* and muta
 - **Mutators** (`magenta_rapids.mutators`) rewrite a MIDI byte stream. `SimpleMutator` shifts note timing a little on each step.
 - **Environments** (`magenta_rapids.environment.Environment`) combine a backend and a mutator: `store()` takes in MIDI, and `await mutate(n)` processes everything that's stored.
 
-Part of the [magenta-rapids](https://github.com/aarongrisez/magenta-rapids) monorepo. The architecture model lives in `docs/dsl/workspace.dsl` (Structurizr).
+Part of the [magenta-rapids](https://github.com/aarongrisez/magenta-rapids) monorepo. The environment, backend and mutator API above is the library's original one; the radio uses `magenta_rapids.channels` and `magenta_rapids.proofs` (below). The Structurizr model in `docs/dsl/workspace.dsl` predates channels and is historical.
 
 ## Install
 
 ```bash
-pip install "magentarapidscore @ git+https://github.com/aarongrisez/MagentaRapidsCore@v0.4.0"
+pip install "magentarapidscore @ git+https://github.com/aarongrisez/MagentaRapidsCore@v0.9.0"
 # MIDI port playback (compiles python-rtmidi, which needs a C++ toolchain; on Linux also ALSA headers):
-pip install "magentarapidscore[playback] @ git+https://github.com/aarongrisez/MagentaRapidsCore@v0.4.0"
+pip install "magentarapidscore[playback] @ git+https://github.com/aarongrisez/MagentaRapidsCore@v0.9.0"
 ```
 
 ## Library usage
@@ -88,7 +88,7 @@ result.events, result.overflow, result.invalid, result.errors
 
 ### Bundles and seeds
 
-A channel is published as a bundle: its YAML design plus a MIDI file of **starting content** (the seed).
+A format 1 channel is a YAML design plus a MIDI file of **starting content** (the seed). The radio no longer runs format 1: channels are published as the Channel Studio's format 2 bundles ([MagentaRapidsStudio](https://github.com/aarongrisez/MagentaRapidsStudio)), and the Studio uses these loaders to upgrade format 1 channels and to read MIDI seeds.
 
 ```python
 from magenta_rapids.channels import load_channel_yaml, load_seed
