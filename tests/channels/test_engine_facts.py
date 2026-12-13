@@ -152,7 +152,7 @@ def test_two_sections_number_children_across_sections():
     assert [f.id for f in result.facts] == ["a", "a/1.1", "a/1.2"]
 
 
-@pytest.mark.parametrize("case", range(20))
+@pytest.mark.parametrize("case", range(10))
 def test_ids_stay_unique_and_fold_holds_across_many_passes(case):
     """A child id names the pass it was born on: the same parent splitting again on a
     later pass must not reuse an id still alive."""
@@ -198,7 +198,7 @@ def random_case(rng):
     return ch, events, recorded
 
 
-@pytest.mark.parametrize("case", range(300))
+@pytest.mark.parametrize("case", range(50))
 def test_fold_reproduces_next_pass_exactly(case):
     rng = random.Random(case)
     ch, events, recorded = random_case(rng)

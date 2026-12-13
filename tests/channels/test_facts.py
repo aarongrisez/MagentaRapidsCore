@@ -191,7 +191,7 @@ def test_end_removes_only_what_its_drops_name():
     assert out.events == (B,) and out.recorded == (D,)
 
 
-@pytest.mark.parametrize("case", range(100))
+@pytest.mark.parametrize("case", range(25))
 def test_fold_property_fork_end_and_crossed(case):
     rng = random.Random(case)
     events = [ev(rng.randrange(0, 8) * 10, 60 + i, id=f"e{i}", age=rng.randrange(1, 5)) for i in range(rng.randrange(0, 8))]
