@@ -11,9 +11,9 @@ Part of the [magenta-rapids](https://github.com/aarongrisez/magenta-rapids) mono
 ## Install
 
 ```bash
-pip install "magentarapidscore @ git+https://github.com/aarongrisez/MagentaRapidsCore@v0.9.0"
+pip install "magentarapidscore @ git+https://github.com/aarongrisez/MagentaRapidsCore@v1.0.0"
 # MIDI port playback (compiles python-rtmidi, which needs a C++ toolchain; on Linux also ALSA headers):
-pip install "magentarapidscore[playback] @ git+https://github.com/aarongrisez/MagentaRapidsCore@v0.9.0"
+pip install "magentarapidscore[playback] @ git+https://github.com/aarongrisez/MagentaRapidsCore@v1.0.0"
 ```
 
 ## Library usage
@@ -70,6 +70,7 @@ result.events, result.overflow, result.invalid, result.errors
 - Positions are `"bar:beat"` or `"bar:beat:tick"`, 1-based, at 480 ticks per quarter note. A beat is one unit of the meter's denominator, so an eighth note in 6/8.
 - **Quote positions.** YAML reads an unquoted `1:1` as the number 61, so unquoted positions are rejected.
 - As an `end`, `"<length+1>:1"` means the end of the loop. For example, `"9:1"`–`"17:1"` is the last half of a 16-bar loop.
+- A loop may change meter and tempo as it goes (see [Tempo and meter maps](#tempo-and-meter-maps)). Each bar is then measured in its own meter: `length` counts bars of whatever size each has, and a position's beat and tick are checked against the meter of its bar.
 
 **Sections:**
 - A section is the half-open interval `[start, end)` on the loop's circle.
@@ -95,23 +96,87 @@ from magenta_rapids.channels import load_channel_yaml, load_seed
 
 channel = load_channel_yaml(design_bytes)          # errors start with "channel.yaml: "
 seed = load_seed(midi_bytes, channel)              # errors start with "seed.mid: "
-seed.channel.tempo, seed.tempo_from_midi, seed.events
+seed.channel                                       # the design, timed by the file
+seed.events, seed.tempo_from_midi, seed.meter_from_midi, seed.end_tick
 ```
 
 **Events.** Each MIDI note becomes its own single-note event, with origin `seed`. Events that start together, or overlap, stay distinct. Only an identical note at the same moment (same pitch, same onset, e.g. doubled across tracks) collapses into one; it keeps the longer duration and the higher velocity.
 
-**Tempo.** A tempo at the very start of the MIDI overrides the YAML's `tempo`. A tempo change later in the file is an error, since a channel has one tempo. Tempos must be between 1 and 1000 BPM, in the design and the MIDI alike. Designs loaded from text can't use YAML aliases (`*name`).
+**Tempo and meter.** The file's tempos and time signatures become the channel's [tempo map and meter map](#tempo-and-meter-maps), and override the YAML's `tempo` and `meter`:
+- Of several at one tick, the last in the file wins, as in any MIDI player. A repeat of the value in force changes nothing.
+- A tempo may change at any tick. Tempos must be between 1 and 1000 BPM, in the design and at every change in the MIDI alike. They are kept as BPM to six decimals.
+- A time signature must land on a barline of the one before it. Denominators are 1, 2, 4, 8 or 16.
+- Where the file's first tempo (or time signature) comes after tick 0, the YAML's holds until then. A file with no tempo (or no time signature) leaves the YAML's alone.
+- The loop keeps the YAML's `length` in bars, now of the file's sizes, and each section keeps its `bar:beat:tick`. The YAML's positions are still checked against the YAML's one `meter` first, so they must exist in both.
+- Changes at or past the loop's end are dropped: the loop never reaches them.
 
-**Conversion.** All tracks are merged, and MIDI channels and program changes are ignored for now. Positions are converted to PPQ 480 by beats.
+**Key signatures** are kept as `seed.channel.key_signatures`, `((tick, key), ...)` in file order with mido's key names (`"C#m"`, `"Ab"`). They mean nothing to the engine.
+
+**Length.** `seed.end_tick` is where the file ends (its `end_of_track`), which may be later than its last note. `seed.channel.meter_map.bars_covering(tick)` gives the bars needed to hold that many ticks.
+
+**Conversion.** All tracks are merged. MIDI channels, controllers, program changes and pitch bend are ignored for now. Positions are converted to PPQ 480 by beats. Designs loaded from text can't use YAML aliases (`*name`).
 
 **Errors.** Loading fails on:
 - a note starting at or past the loop end;
+- a time signature off a barline, or with an unsupported denominator;
+- a tempo outside 1–1000 BPM;
+- a section whose position doesn't exist in its bar's meter in the file;
 - a note-on with no note-off, or the reverse;
 - more notes than `max_notes_per_pass`;
 - type-2 files;
 - unreadable files.
 
 A MIDI with no notes is fine: the channel starts silent.
+
+### Tempo and meter maps
+
+A loop has a **meter map** (the meter of every bar) and a **tempo map** (the tempo at every tick). Both start at tick 0 and restart with the loop. A channel with one tempo and one meter has one-entry maps and behaves exactly as it did before maps existed.
+
+```python
+from magenta_rapids.channels import Meter, MeterMap, TempoMap, parse_position
+
+meters = MeterMap.from_changes([(0, Meter(4, 4)), (1920, Meter(5, 16)), (3120, Meter(7, 4))])
+meters.position(2519)            # (2, 5, 119): bar, beat, tick within the beat
+meters.tick_of(2, 5, 119)        # 2519; a beat the bar doesn't have raises, naming the bar's meter
+meters.bar_start(4)              # 3120
+meters.ticks_for(6)              # 13200: six bars, the last meter continuing
+parse_position("2:5:119", meters, 6)   # a Meter works here too
+
+tempos = TempoMap.from_changes([(0, 120), (1000, 90), (1017, 60)])
+tempos.tempo_at(1016)            # 90.0
+tempos.ms_at(2017)               # milliseconds from tick 0
+tempos.ms_at(5 * 13200 + 7, 13200)     # five loops and 7 ticks in: the map restarts each loop
+```
+
+- `from_changes` takes loose `(tick, value)` pairs: the last given at a tick wins and repeats are dropped. The constructors take only a normalised map. Both raise `ChannelSpecError`; a meter change off a barline is reported with its position.
+- A tempo holds until the next one (no ramps). Time is integrated in exact rational arithmetic and rounded once, from the start of the loop and of the tempo in force, so it doesn't drift however many passes have gone by.
+- A beat is one unit of the bar's own denominator, so a 5/16 bar has five beats of 120 ticks.
+
+On a `Channel`:
+- `tempo` and `meter` are the values at tick 0. `tempo_changes` and `meter_changes` hold the later changes, and `tempo_map` and `meter_map` the whole maps.
+- `loop_ticks` is the sum of the bars. `loop_ms` is one pass. `ms_at(tick)` is the time of a tick that counts on through the passes.
+- `ms_per_tick` is the rate of a one-tempo channel. On a channel whose tempo changes it raises `ValueError`, since no such rate exists.
+- `with_maps(tempo_map=, meter_map=)` gives the channel under other maps, with every section at the same `bar:beat:tick`.
+
+Nothing in the engine or the built-in rules is measured in bars or beats: sections and events are ticks on the loop, and `shift` moves an event by a share of its tick. A rule that does measure by the bar should use the bar its event is in (`channel.meter_map.bar_at(event.tick)`).
+
+**What players get.** `Channel.summary()` is unchanged for a channel with one tempo and one meter. Otherwise it adds:
+
+```python
+{
+    "tempo": 120.00024, "meter": "4/4",        # as before: the values at tick 0
+    "length_ticks": 57360, "ppq": 480,         # as before; the loop is the sum of its bars
+    "tempo_map": [{"tick": 0, "bpm": 120.00024, "ms": 0.0}, {"tick": 27103, "bpm": 106.991541, "ms": 28232.235...}],
+    "length_ms": 63284.068...,                 # one pass; sent with tempo_map
+    "meter_map": [{"tick": 0, "bar": 1, "meter": "4/4"}, {"tick": 1920, "bar": 2, "meter": "5/16"}],
+    "key_signatures": [{"tick": 0, "key": "C#m"}],
+}
+```
+
+- `tempo_map` and `length_ms` are sent when the tempo changes, `meter_map` when the meter changes, `key_signatures` when the seed has any.
+- `ms` is the time from the loop's start to that change. A tick's time is `passes * length_ms + ms + (tick - change.tick) * 60000 / (bpm * ppq)` for the last change at or before it.
+- `bar` is the 1-based bar at which the meter starts.
+- A player that reads only `tempo` and `meter` keeps working for one-tempo channels, and mistimes a channel that has maps.
 
 ### Rules
 
