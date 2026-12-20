@@ -97,9 +97,9 @@ def test_absurd_midi_tempo_rejected():
         load_seed(midi([(0, tempo(1))]), channel())
 
 
-def test_two_different_tempos_at_start_is_error():
-    with pytest.raises(ChannelSpecError, match="tempo changes"):
-        load_seed(midi([(0, tempo(500000)), (0, tempo(400000))]), channel())
+def test_of_two_tempos_at_the_start_the_last_wins():
+    seed = load_seed(midi([(0, tempo(500000)), (0, tempo(400000))]), channel())
+    assert seed.channel.tempo == 150.0 and seed.channel.tempo_changes == ()
 
 
 def test_no_tempo_keeps_yaml():
@@ -107,11 +107,13 @@ def test_no_tempo_keeps_yaml():
     assert seed.channel.tempo == 96 and seed.tempo_from_midi is False
 
 
-def test_tempo_change_mid_file_is_error():
-    with pytest.raises(ChannelSpecError, match=r"^seed\.mid: .*tempo changes"):
-        load_seed(midi([(0, tempo(500000)), (192, tempo(400000))]), channel())
-    seed = load_seed(midi([(0, tempo(500000)), (192, tempo(500000))]), channel())
+def test_tempo_change_mid_file_is_kept():
+    # 192 file ticks at 96 per beat = 2 beats = tick 960
+    seed = load_seed(midi([(0, tempo(500000)), (192, tempo(400000))]), channel())
     assert seed.channel.tempo == 120.0
+    assert seed.channel.tempo_map.changes == ((0, 120.0), (960, 150.0))
+    seed = load_seed(midi([(0, tempo(500000)), (192, tempo(500000))]), channel())
+    assert seed.channel.tempo == 120.0 and seed.channel.tempo_changes == ()  # a repeat
 
 
 def test_note_past_loop_end_is_error():

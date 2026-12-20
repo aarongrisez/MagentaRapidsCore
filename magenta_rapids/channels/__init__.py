@@ -13,7 +13,17 @@ from .spec import (
     load_channel_yaml,
     spec_hash,
 )
-from .time import PPQ, ChannelSpecError, Meter, parse_meter, parse_position
+from .time import (
+    MAX_TEMPO,
+    MIN_TEMPO,
+    PPQ,
+    ChannelSpecError,
+    Meter,
+    MeterMap,
+    TempoMap,
+    parse_meter,
+    parse_position,
+)
 
 __all__ = [
     "Batch",
@@ -46,6 +56,10 @@ __all__ = [
     "PPQ",
     "ChannelSpecError",
     "Meter",
+    "MeterMap",
+    "TempoMap",
+    "MIN_TEMPO",
+    "MAX_TEMPO",
     "parse_meter",
     "parse_position",
 ]
