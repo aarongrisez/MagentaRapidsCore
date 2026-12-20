@@ -1,31 +1,19 @@
 [project]
 name = "magentarapidscore"
 version = "1.0.0"
-description = "Core library for Magenta Rapids: MIDI storage backends, environments and mutators"
+description = "Core library for Magenta Rapids: events, time on a loop, the channel log and conductor proofs"
 authors = [{ name = "Aaron Grisez", email = "aaron@aarongrisez.com" }]
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
 dependencies = [
-    "click>=8.1.7",
-    "mido>=1.3.3",
     "pyjwt[crypto]>=2.10",
-    "pyyaml>=6.0.2",
 ]
-
-[project.optional-dependencies]
-# MIDI port output for `magenta-rapids play`. python-rtmidi ships no wheels
-# and must be compiled, so it is opt-in.
-playback = ["python-rtmidi>=1.5.8,<1.6"]
-
-[project.scripts]
-magenta-rapids = "magenta_rapids.cli:cli"
 
 [dependency-groups]
 dev = [
     "pytest>=9",
     "pylint>=3",
-    "sphinx>=8",
 ]
 
 [build-system]

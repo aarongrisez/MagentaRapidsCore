@@ -9,7 +9,7 @@ rule and stays correct when rules or this library change.
 An event that a pass leaves unchanged gets no fact: absence means "carried".
 
 `fold(state, batch)` applies one batch. Folding a channel's batches from its
-genesis reproduces exactly the events `next_pass` announced, provenance included.
+genesis reproduces exactly the events each pass announced, provenance included.
 """
 
 import base64

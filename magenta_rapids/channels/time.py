@@ -22,7 +22,7 @@ from typing import Any, Iterable, List, Optional, Tuple, Union
 
 PPQ = 480
 SUPPORTED_DENOMINATORS = (1, 2, 4, 8, 16)
-#: tempo bounds (BPM): for designs and MIDI seeds alike, and for every entry of a tempo map
+#: tempo bounds (BPM), for every entry of a tempo map
 MIN_TEMPO = 1
 MAX_TEMPO = 1000
 
