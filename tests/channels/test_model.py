@@ -1,49 +1,43 @@
-"""Tests for events, notes, sections and wrap-aware interval membership"""
+"""Tests for events, notes and wrap-aware span membership"""
 # pylint: disable=missing-function-docstring
 
 import pytest
 
-from magenta_rapids.channels import Event, Note, Section, contains
+from magenta_rapids.channels import Event, Note, contains
 
 L = 16 * 1920
 
 
-def sec(start, end):
-    return Section("s", start, end, "identity", {})
+def test_plain_span_edges():
+    assert contains(1920, 3840, 1920, L)
+    assert not contains(1920, 3840, 3840, L)
+    assert not contains(1920, 3840, 1919, L)
 
 
-def test_plain_interval_edges():
-    s = sec(1920, 3840)
-    assert contains(s, 1920, L)
-    assert not contains(s, 3840, L)
-    assert not contains(s, 1919, L)
-
-
-def test_wrapping_interval():
-    s = sec(L - 480, 480)
-    assert contains(s, L - 480, L)
-    assert contains(s, 0, L)
-    assert contains(s, 479, L)
-    assert not contains(s, 480, L)
-    assert not contains(s, L - 481, L)
+def test_wrapping_span():
+    start, end = L - 480, 480
+    assert contains(start, end, L - 480, L)
+    assert contains(start, end, 0, L)
+    assert contains(start, end, 479, L)
+    assert not contains(start, end, 480, L)
+    assert not contains(start, end, L - 481, L)
 
 
 def test_start_equals_end_is_whole_loop():
-    assert all(contains(sec(960, 960), t, L) for t in (0, 959, 960, L - 1))
+    assert all(contains(960, 960, t, L) for t in (0, 959, 960, L - 1))
 
 
 def test_end_at_loop_length_is_whole_loop():
-    assert all(contains(sec(0, L), t, L) for t in (0, L - 1))
+    assert all(contains(0, L, t, L) for t in (0, L - 1))
 
 
 def test_end_at_loop_length_from_midloop():
-    s = sec(L - 1920, L)
-    assert contains(s, L - 1, L) and not contains(s, 0, L)
+    assert contains(L - 1920, L, L - 1, L) and not contains(L - 1920, L, 0, L)
 
 
 def test_tick_reduced_modulo():
-    assert contains(sec(0, 480), L + 10, L)
-    assert contains(sec(0, 480), -L + 10, L)
+    assert contains(0, 480, L + 10, L)
+    assert contains(0, 480, -L + 10, L)
 
 
 C, E, G = Note(0, 480, 60, 0.5), Note(0, 480, 64, 0.6), Note(0, 480, 67, 0.7)

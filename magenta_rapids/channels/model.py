@@ -1,14 +1,13 @@
-"""Events, notes and sections of a channel's loop.
+"""Events and notes, and spans of a loop.
 
 The unit in the loop is an Event: an onset (tick) plus one or more Notes, each
 placed relative to the onset. A single note is an event with one note at
 offset 0; a chord is several notes at offset 0; a phrase spreads its notes over
-several offsets. Section membership is decided by the event's onset.
+several offsets. Whether an event is in a span is decided by its onset.
 """
 
 import math
-from dataclasses import dataclass, field, replace
-from types import MappingProxyType
+from dataclasses import dataclass, replace
 from typing import Any, Mapping, Optional, Tuple
 
 
@@ -152,27 +151,16 @@ class Event:  # pylint: disable=too-many-instance-attributes
         )
 
 
-@dataclass(frozen=True)
-class Section:
-    """A named, half-open interval [start_tick, end_tick) on the loop's circle.
+def contains(start_tick: int, end_tick: int, tick: int, loop_ticks: int) -> bool:
+    """Whether a loop position (reduced modulo loop_ticks) lies in the half-open span
+    [start_tick, end_tick) on the loop's circle.
 
-    end_tick < start_tick wraps past the loop point; start_tick == end_tick is
-    the whole loop. end_tick may equal the loop length.
+    end_tick < start_tick wraps past the loop point; start_tick == end_tick is the
+    whole loop. end_tick may equal the loop length.
     """
-
-    name: str
-    start_tick: int
-    end_tick: int
-    rule: str
-    params: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
-
-
-def contains(section: Section, tick: int, loop_ticks: int) -> bool:
-    """Whether a loop position (reduced modulo loop_ticks) lies in the section."""
-    start, end = section.start_tick, section.end_tick
     tick %= loop_ticks
-    if start == end:
+    if start_tick == end_tick:
         return True
-    if start < end:
-        return start <= tick < end
-    return tick >= start or tick < end
+    if start_tick < end_tick:
+        return start_tick <= tick < end_tick
+    return tick >= start_tick or tick < end_tick

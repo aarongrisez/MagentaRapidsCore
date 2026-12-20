@@ -26,6 +26,6 @@ jobs:
     - name: Install dependencies
       run: uv sync --frozen --python ${{ matrix.python-version }}
     - name: Lint with pylint
-      run: uv run pylint --fail-under=8 $(git ls-files '*.py' ':!:docs/*')
+      run: uv run pylint --fail-under=8 $(git ls-files '*.py')
     - name: Test with pytest
       run: uv run pytest
